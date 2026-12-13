@@ -1,4 +1,4 @@
-# Hermes Agent 自用聊天前端（脱敏参考版）
+# Hermes Agent 自用聊天前端
 
 ## 这是什么
 
