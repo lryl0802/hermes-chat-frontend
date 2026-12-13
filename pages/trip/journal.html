@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4efe4">
+    <title>旅行游记 · 助手</title>
+    <link rel="stylesheet" href="/pages/trip/trip.css?v=20261029">
+    <script src="/pages/trip/journal.js?v=20261029" defer></script>
+</head>
+<body>
+    <main id="journal" class="journal-shell">
+        <div class="trip-topbar">
+            <a class="trip-back" href="/pages/trip/">← 回地图</a>
+            <a class="trip-back" href="/">主页</a>
+        </div>
+        <p id="journal-status" role="status" aria-live="polite">正在翻这一页…</p>
+    </main>
+
+    <div id="photo-lightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-label="查看大图" hidden>
+        <div id="lightbox-stage" class="lightbox-stage">
+            <img id="lightbox-image" class="lightbox-image" alt="">
+        </div>
+        <button id="lightbox-close" class="lightbox-close" type="button" aria-label="关掉大图">×</button>
+        <p id="lightbox-caption" class="lightbox-caption"></p>
+    </div>
+
+    <noscript>
+        <p class="trip-load-error">游记要开着 JavaScript 才能翻。地图和旅行数据都还在。</p>
+    </noscript>
+</body>
+</html>

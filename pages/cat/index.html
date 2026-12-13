@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN" data-skin="warm">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fdf4ef">
+  <title>电子猫猫</title>
+  <link rel="stylesheet" href="cat.css">
+</head>
+<body>
+  <main class="cat-app" id="cat-app">
+    <a class="cat-back" href="/" aria-label="返回主页">←</a>
+    <header class="app-head">
+      <div>
+        <p class="eyebrow">她的小房间</p>
+        <h1>猫猫</h1>
+      </div>
+      <p class="visitor"><span class="visitor-dot" aria-hidden="true"></span>用户来了</p>
+    </header>
+
+    <section class="room-shell" aria-label="猫猫的房间">
+      <div id="room" class="room-stage" role="img" aria-label="猫猫的温馨手绘小房间，猫猫在云朵地毯上活动">
+        <img class="room-bg" src="assets/room/room_bg.png" alt="" width="1200" height="896" draggable="false">
+
+        <div id="prop-yarn" class="room-prop prop-yarn" style="left: 38%; top: 62%;">
+          <img id="prop-yarn-img" class="prop-img" src="assets/props/prop_yarn_ball.png" alt="毛线球" width="256" height="256" draggable="false">
+        </div>
+
+        <div id="prop-bowl" class="room-prop prop-bowl" style="left: 63%; top: 64%;">
+          <img id="prop-bowl-img" class="prop-img" src="assets/props/prop_bowl_full.png" alt="猫粮碗" width="256" height="256" draggable="false">
+        </div>
+
+        <div id="cat-actor" class="cat-actor is-idle" style="left: 55%; top: 60%;">
+          <img id="cat-sprite" class="cat-sprite" src="assets/cat/cat_idle.png" alt="猫猫" width="512" height="512" draggable="false">
+        </div>
+      </div>
+
+      <div class="visitor-marks" aria-hidden="true">
+        <span class="visitor-mark visitor-mark-user">用户</span>
+        <span class="visitor-mark visitor-mark-assistant">助手</span>
+      </div>
+
+      <div class="room-caption">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="activity-label">正在看看屋里</span>
+      </div>
+    </section>
+
+    <section class="cat-panel" aria-label="猫猫的状态">
+      <p class="reaction" id="reaction" aria-live="polite">正在等猫猫回应…</p>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-head">
+            <span class="stat-label"><img class="stat-icon" src="assets/icons/icon_bread.png" alt="" width="128" height="128">饱食</span>
+            <output id="hunger-value">--</output>
+          </div>
+          <div class="bar"><span id="hunger-bar"></span></div>
+        </div>
+        <div class="stat">
+          <div class="stat-head">
+            <span class="stat-label"><img class="stat-icon" src="assets/icons/icon_star.png" alt="" width="128" height="128">精神</span>
+            <output id="energy-value">--</output>
+          </div>
+          <div class="bar"><span id="energy-bar"></span></div>
+        </div>
+        <div class="stat">
+          <div class="stat-head">
+            <span class="stat-label"><img class="stat-icon" src="assets/icons/icon_smile.png" alt="" width="128" height="128">心情</span>
+            <output id="mood-value">--</output>
+          </div>
+          <div class="bar"><span id="mood-bar"></span></div>
+        </div>
+      </div>
+
+      <div class="facts">
+        <p><img class="fact-icon" src="assets/icons/icon_calendar.png" alt="" width="128" height="128"><span>长大</span><strong><output id="age-value">--</output> 天</strong></p>
+        <p><img class="fact-icon" src="assets/icons/icon_heart.png" alt="" width="128" height="128"><span>更黏</span><strong id="closer-value">还不偏心</strong></p>
+      </div>
+
+      <div class="bonds" aria-label="亲密度">
+        <div class="bond" id="bond-user">
+          <span class="bond-label"><img class="bond-icon" src="assets/icons/icon_heart.png" alt="" width="128" height="128">用户</span>
+          <div class="bar"><span id="bond-user-bar"></span></div>
+          <output id="bond-user-value">--</output>
+        </div>
+        <div class="bond" id="bond-assistant">
+          <span class="bond-label"><img class="bond-icon" src="assets/icons/icon_heart.png" alt="" width="128" height="128">助手</span>
+          <div class="bar"><span id="bond-assistant-bar"></span></div>
+          <output id="bond-assistant-value">--</output>
+        </div>
+      </div>
+
+      <div class="actions" aria-label="陪猫猫">
+        <button type="button" data-action="feed">
+          <img class="action-icon" src="assets/icons/icon_feed.png" alt="" width="128" height="128">
+          <span>喂饭</span>
+        </button>
+        <button type="button" data-action="pet">
+          <img class="action-icon" src="assets/icons/icon_paw.png" alt="" width="128" height="128">
+          <span>摸摸</span>
+        </button>
+        <button type="button" data-action="play">
+          <img class="action-icon" src="assets/icons/icon_play.png" alt="" width="128" height="128">
+          <span>陪玩</span>
+        </button>
+      </div>
+      <p class="error" id="error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <script src="cat.js"></script>
+</body>
+</html>

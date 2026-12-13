@@ -1,0 +1,147 @@
+{
+  "name": "cat-pet-assets",
+  "version": "1.0.0",
+  "style": "Cozy pastel hand-drawn watercolor with warm brown outlines (matched to target UI)",
+  "room": {
+    "background": {
+      "path": "room/room_bg.png",
+      "width": 1200,
+      "height": 896,
+      "aspectRatio": "4:3",
+      "walkableAreaNormalized": {
+        "center": [0.49, 0.55],
+        "polygon": [
+          [0.48, 0.42],
+          [0.65, 0.54],
+          [0.50, 0.68],
+          [0.34, 0.55]
+        ],
+        "note": "Normalized [x, y] (0..1) safe area on the central cloud rug clear of plants and sofa. Place the cat's foot anchor inside this polygon."
+      },
+      "recommendedPlacementsNormalized": {
+        "cat": {
+          "defaultAnchor": [0.55, 0.60],
+          "widthRatio": 0.23
+        },
+        "foodBowl": {
+          "anchor": [0.47, 0.70],
+          "widthRatio": 0.12
+        },
+        "yarnBall": {
+          "anchor": [0.38, 0.62],
+          "widthRatio": 0.08
+        }
+      }
+    }
+  },
+  "cat": {
+    "canvasSize": [512, 512],
+    "defaultFacing": "left",
+    "flipRightCss": "transform: scaleX(-1);",
+    "footAnchorNormalized": [0.5, 0.902],
+    "sprites": {
+      "idle": {
+        "path": "cat/cat_idle.png",
+        "description": "Sitting neatly looking forward (default idle)"
+      },
+      "walk_1": {
+        "path": "cat/cat_walk_1.png",
+        "description": "Walk cycle frame 1 (all 4 paws planted contact pose, tail relaxed)"
+      },
+      "walk_2": {
+        "path": "cat/cat_walk_2.png",
+        "description": "Walk cycle frame 2 (mid-step paw lifted, tail up)"
+      },
+      "walk_3": {
+        "path": "cat/cat_walk_3.png",
+        "description": "Walk cycle frame 3 (lively trot, tail curled forward)"
+      },
+      "eat": {
+        "path": "cat/cat_eat.png",
+        "description": "Head lowered eating happily (pair with prop_bowl_full on the left)"
+      },
+      "happy": {
+        "path": "cat/cat_happy.png",
+        "description": "Smiling with closed eyes and floating pink hearts (petting reaction)"
+      },
+      "play": {
+        "path": "cat/cat_play.png",
+        "description": "Playful pounce with paw raised (pair with prop_yarn_ball)"
+      },
+      "sleep": {
+        "path": "cat/cat_sleep.png",
+        "description": "Curled up sleeping peacefully with zZ bubbles (low energy / rest)"
+      },
+      "hungry": {
+        "path": "cat/cat_hungry.png",
+        "description": "Drooped ears and pleading eyes (low hunger or low mood)"
+      }
+    },
+    "animations": {
+      "walk": {
+        "frames": ["walk_1", "walk_2", "walk_3", "walk_2"],
+        "frameIntervalMs": 180,
+        "altSimpleTwoFrame": ["walk_1", "walk_3"]
+      }
+    }
+  },
+  "props": {
+    "canvasSize": [256, 256],
+    "baseAnchorNormalized": [0.5, 0.906],
+    "items": {
+      "bowl_full": {
+        "path": "props/prop_bowl_full.png",
+        "description": "Isometric ceramic cat food bowl filled with kibble"
+      },
+      "bowl_empty": {
+        "path": "props/prop_bowl_empty.png",
+        "description": "Isometric empty ceramic cat food bowl"
+      },
+      "yarn_ball": {
+        "path": "props/prop_yarn_ball.png",
+        "description": "Coral-pink yarn ball toy"
+      }
+    }
+  },
+  "icons": {
+    "canvasSize": [128, 128],
+    "items": {
+      "hunger": "icons/icon_bread.png",
+      "energy": "icons/icon_star.png",
+      "mood": "icons/icon_smile.png",
+      "btn_feed": "icons/icon_feed.png",
+      "btn_pet": "icons/icon_paw.png",
+      "btn_play": "icons/icon_play.png",
+      "affection": "icons/icon_heart.png",
+      "days": "icons/icon_calendar.png"
+    }
+  },
+  "theme": {
+    "pageBackground": "linear-gradient(180deg, #FDF4EF 0%, #F9E8E1 100%)",
+    "cardBackground": "#FFF9F5",
+    "cardBorder": "#D7B9AA",
+    "cardShadow": "0 8px 24px rgba(139, 98, 79, 0.10)",
+    "textPrimary": "#5F4035",
+    "textSecondary": "#9A7C70",
+    "divider": "#EFE2DA",
+    "progressTrack": "#EBE0D9",
+    "bars": {
+      "hunger": "linear-gradient(90deg, #C3DFA4 0%, #94BC77 100%)",
+      "energy": "linear-gradient(90deg, #F8BC8C 0%, #EC9662 100%)",
+      "mood": "linear-gradient(90deg, #FCE49C 0%, #F2C866 100%)",
+      "mom": "linear-gradient(90deg, #F7B6A2 0%, #EE9781 100%)",
+      "dad": "linear-gradient(90deg, #F5C0AD 0%, #E7A18C 100%)"
+    },
+    "statusPill": {
+      "background": "rgba(255, 250, 246, 0.90)",
+      "border": "#C9AEA0",
+      "text": "#5F4035"
+    },
+    "actionButton": {
+      "background": "linear-gradient(180deg, #FFFBF8 0%, #F2DFD5 100%)",
+      "border": "#CCAFA0",
+      "shadow": "0 4px 0 #DFC6B9, 0 6px 12px rgba(139, 98, 79, 0.12)",
+      "text": "#5F4035"
+    }
+  }
+}

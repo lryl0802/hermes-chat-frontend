@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4efe4">
+    <title>去过的地方 · 助手</title>
+    <link rel="stylesheet" href="/pages/trip/trip.css?v=20261029">
+    <script src="/pages/trip/map.js?v=20261029" defer></script>
+</head>
+<body>
+    <main class="trip-shell">
+        <div class="trip-topbar">
+            <a class="trip-back" href="/" aria-label="回到主页">← 回主页</a>
+            <a class="trip-back" href="/pages/trip/places.html" hidden aria-hidden="true">地方清单</a>
+        </div>
+
+        <header>
+            <p class="trip-kicker">OUR FOOTPRINTS</p>
+            <h1 class="trip-title">去过的地方</h1>
+            <p class="trip-lead">地图上每一枚红钉，都是我们一起走过的一天。点开看看那天记下了什么。</p>
+        </header>
+
+        <section class="map-card" aria-labelledby="map-title">
+            <h2 id="map-title" hidden>旅行地图</h2>
+            <div id="trip-map" class="trip-map">
+                <img src="/assets/world-outline.svg" alt="手绘感的世界地图轮廓" draggable="false">
+                <div id="trip-pins"></div>
+            </div>
+            <p id="trip-status" class="trip-status" role="status" aria-live="polite">正在翻旅行册…</p>
+        </section>
+
+        <section id="trip-summary" class="trip-summary" aria-live="polite" hidden>
+            <p id="trip-summary-date" class="trip-summary-date"></p>
+            <div class="trip-summary-head">
+                <div>
+                    <h2 id="trip-summary-name"></h2>
+                    <p id="trip-summary-place" class="trip-summary-place"></p>
+                </div>
+                <button id="trip-summary-close" class="trip-close" type="button" aria-label="合上摘要">×</button>
+            </div>
+            <p id="trip-summary-text" class="trip-summary-text"></p>
+            <a id="trip-journal-link" class="trip-primary-link" href="/pages/trip/journal.html">翻游记 <span aria-hidden="true">→</span></a>
+        </section>
+
+        <noscript>
+            <p class="trip-load-error">地图要开着 JavaScript 才能看。旅行册里的地方还在。</p>
+        </noscript>
+    </main>
+</body>
+</html>

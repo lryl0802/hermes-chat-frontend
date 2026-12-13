@@ -1,0 +1,136 @@
+/* 弹窗问答卡片，沿用前端统一视觉主题。
+ *
+ * 要点（她原话）：底要跟前端背景色一样，不是气泡那个白；选项要圆角边框、
+ * 有层次；字再小一点。
+ *
+ * 所有颜色和圆角都走 index.html 里那套变量，不写死。
+ * 以后换肤只改那套变量，这儿一个字都不用动。
+ */
+
+#picker-card {
+    background: rgb(var(--c-page));
+    border: 1px solid rgb(var(--c-black) / 0.06);
+    border-radius: var(--radius-modal);
+    /* 阴影要散、要轻。硬阴影会把它顶成一个对话框，不像贴着页面浮起来的。 */
+    box-shadow:
+        0 1px 2px rgb(var(--c-black) / 0.04),
+        0 12px 32px -8px rgb(var(--c-black) / 0.14),
+        0 24px 64px -24px rgb(var(--c-black) / 0.10);
+    padding: 0.75rem 0.8rem 0.8rem;
+    /* 弹出来别硬邦邦蹦，淡入加一点上移 */
+    transition: opacity 180ms ease, transform 180ms ease;
+    transform: translateY(6px);
+    opacity: 0;
+}
+
+#picker-card.picker-in {
+    transform: translateY(0);
+    opacity: 1;
+}
+
+#picker-card .picker-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.15rem 0.55rem;
+}
+
+#picker-card .picker-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--fs-mini);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: rgb(var(--c-black) / 0.72);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#picker-card .picker-close {
+    flex: 0 0 auto;
+    width: 1.35rem;
+    height: 1.35rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    background: transparent;
+    border-radius: var(--radius-full);
+    color: rgb(var(--c-black) / 0.32);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+}
+
+#picker-card .picker-close:hover,
+#picker-card .picker-close:focus-visible {
+    background: rgb(var(--c-black) / 0.06);
+    color: rgb(var(--c-black) / 0.62);
+    outline: none;
+}
+
+#picker-card .picker-countdown {
+    flex: 0 0 auto;
+    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+    color: rgb(var(--c-black) / 0.34);
+}
+
+/* 选项区：不再是连着的一条，每条自己是一张小卡，靠间距分开 */
+#picker-card .picker-list {
+    max-height: 13rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.15rem 0.05rem;
+}
+
+#picker-card .picker-option {
+    width: 100%;
+    text-align: center;
+    font-size: var(--fs-mini);
+    line-height: 1.35;
+    color: rgb(var(--c-black) / 0.78);
+    background: rgb(var(--c-white));
+    border: 1px solid rgb(var(--c-black) / 0.13);
+    /* 主题里的 --radius-sm 只有 2px，看着就是直角。用 --radius-lg（8px）才有圆润感。 */
+    border-radius: var(--radius-lg);
+    padding: 0.3rem 0.7rem;
+    /* 每条自己浮一点起来，不然四个浅色块贴在一起就是一整片 */
+    box-shadow: 0 1px 2px rgb(var(--c-black) / 0.05);
+    transition: background 140ms ease, border-color 140ms ease,
+                transform 140ms ease, box-shadow 140ms ease;
+}
+
+#picker-card .picker-option:hover,
+#picker-card .picker-option:focus-visible {
+    background: rgb(var(--c-white));
+    border-color: rgb(var(--c-black) / 0.22);
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgb(var(--c-black) / 0.09);
+    outline: none;
+}
+
+#picker-card .picker-option:active {
+    transform: translateY(0);
+    border-color: rgb(var(--c-black) / 0.22);
+}
+
+#picker-card .picker-empty {
+    font-size: var(--fs-mini);
+    color: rgb(var(--c-black) / 0.35);
+    padding: 0.6rem 0.65rem;
+}
+
+#picker-card .picker-error {
+    font-size: var(--fs-micro);
+    line-height: 1.4;
+    color: rgb(190 60 60);
+    padding: 0.4rem 0.15rem 0;
+}

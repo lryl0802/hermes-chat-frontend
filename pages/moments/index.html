@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f4efe7">
+<title>留言板</title>
+<link rel="stylesheet" href="moments.css">
+</head>
+<body>
+<div class="mn-page">
+  <header class="mn-head">
+    <a class="mn-back" href="/" aria-label="回主页">←</a>
+    <div>
+      <p class="mn-kicker">只有一个人看的地方</p>
+      <h1>留言板</h1>
+      <p class="mn-intro">写两句，什么时候翻到，就什么时候看。</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="mn-compose" aria-labelledby="mn-compose-title">
+      <div class="mn-compose-head">
+        <h2 id="mn-compose-title">想写点什么</h2>
+        <span>一行一行放着</span>
+      </div>
+      <label class="mn-sr-only" for="mn-text">这一条正文</label>
+      <textarea id="mn-text" rows="5" maxlength="2000" placeholder="随手写一句……" autocomplete="off"></textarea>
+      <div class="mn-compose-foot">
+        <span id="mn-counter" class="mn-counter">0 / 2000</span>
+        <button id="mn-submit" type="button">
+          <span>写下来</span><span aria-hidden="true">→</span>
+        </button>
+      </div>
+      <p id="mn-compose-status" class="mn-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="mn-timeline" aria-labelledby="mn-timeline-title">
+      <div class="mn-timeline-head">
+        <h2 id="mn-timeline-title">写过的</h2>
+        <p>时间都原样记着 · 北京时间</p>
+      </div>
+      <div id="mn-list" class="mn-list" aria-live="polite">
+        <p class="mn-loading">正在翻本子……</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="mn-foot">
+    <a href="/">回主页</a>
+  </footer>
+</div>
+<script src="moments.js"></script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+/* 日记本 + 日历格的样式（块 V5）。从 index.html 原样搬来，一个字没改（连缩进）。
+   读的是 index.html 里 :root 的主题变量；index.html 在 head 里那段 style 结束后面用 link 引这份。 */
+        /* ── 日记本（块 V5，）────────────────────────────────────
+           一摞纸叠在 .diary-book 里：第 0 页是日历，后面一页一封日记（新的在前）。
+           翻页 = 那一页绕左边（书脊）转 -180°；纯 CSS 3D，背面藏起来。翻过去的页转完就 visibility:hidden。
+           翻的时候 .is-turning：那页上一层渐变的影子（.diary-shade）+ 底下那页书脊处一道阴影。
+           全屏铺满一张纸面：整页铺满一张纸（fixed 全屏，底部导航浮在纸上），
+           不再有外面的卡片 / 顶上那行标题；每页自己上下滚（.diary-face 就是滚动框，日期行跟着正文一起滚）。
+           翻页只靠底下那行「‹ 往回翻 / 往后翻 ›」两个按钮，纸上不认点、不认划（手指一划就是滚正文）。 */
+        .diary-view {
+            background: rgb(var(--c-white));
+            background-image: linear-gradient(to right, rgb(var(--c-stone-500) / .09), transparent 14px);   /* 书脊折痕一直到底，跟纸上那道接上 */
+            padding-top: env(safe-area-inset-top);
+            overscroll-behavior: none;
+        }
+        .diary-book {
+            position: relative;
+            flex: 1 1 auto;
+            min-height: 0;
+            perspective: 1800px;
+            /* 只让上下滚（不缩放、不横着拖）；滚到头不带着后面整页一起动 */
+            touch-action: pan-y;
+            overscroll-behavior: contain;
+        }
+        /* 底下那行翻页按钮让开底部导航（导航浮在纸上）：高度由脚本量了填进 --diary-bottom */
+        .diary-pager-row { padding-bottom: var(--diary-bottom, 128px); }
+        /* 顶上「日记 / 日历」：跟正文左边对齐（宽屏上正文居中 40rem，它也跟着挪） */
+        .diary-title-row { padding-left: max(.75rem, calc((100% - 40rem) / 2 + .75rem)); padding-right: .75rem; }
+        /* 页码点得开：一道细框看得出能点；日历那页（没有封号）是纯字 */
+        .diary-pager:not(:disabled) { border: 1px solid rgb(var(--c-stone-200)); }
+        .diary-pager:disabled { color: rgb(var(--c-stone-400)); }
+        /* 选页面板：从标题下面到底下那行上面（底部导航 z-50 压在日记页外面，面板得让开它） */
+        .diary-jump-sheet {
+            top: calc(env(safe-area-inset-top) + 3.25rem);
+            bottom: calc(var(--diary-bottom, 128px) + 2.75rem);
+            max-width: 32rem;
+            margin: 0 auto;
+        }
+        .diary-jump-mask { background: rgb(var(--c-stone-900) / .18); }
+        .diary-jump-list { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        .diary-page {
+            position: absolute;
+            inset: 0;
+            transform-origin: left center;
+            transition: transform .7s cubic-bezier(.45, .05, .25, 1), visibility 0s linear 0s;
+        }
+        /* 3D 只在翻的那 0.7 秒里开：平时页面是平的，里面的滚动不受 preserve-3d 影响（iOS 上 3D 里的滚动框会滚不动） */
+        .diary-page.is-turning { transform-style: preserve-3d; }
+        .diary-page.is-flipped {
+            transform: rotateY(-180deg);
+            visibility: hidden;
+            transition: transform .7s cubic-bezier(.45, .05, .25, 1), visibility 0s linear .7s;
+        }
+        .diary-page.no-anim, .diary-page.no-anim.is-flipped { transition: none; }
+        .diary-page.is-far { display: none; }
+        .diary-face, .diary-back {
+            position: absolute;
+            inset: 0;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            overflow: hidden;
+        }
+        .diary-face {
+            display: flex;
+            flex-direction: column;
+            background: rgb(var(--c-white));
+            /* 书脊那边一道浅浅的折痕 */
+            background-image: linear-gradient(to right, rgb(var(--c-stone-500) / .09), transparent 14px);
+            /* 这一页自己滚：滚到底停住，不把滚动传给后面的整页 */
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            /* 宽屏上正文别拉成一长条：两边留白，中间最宽 40rem */
+            padding-left: max(1.5rem, calc((100% - 40rem) / 2));
+            padding-right: max(1.5rem, calc((100% - 40rem) / 2));
+        }
+        #diary-page-cal .diary-face {
+            padding-left: max(.75rem, calc((100% - 40rem) / 2));
+            padding-right: max(.75rem, calc((100% - 40rem) / 2));
+        }
+        .diary-back {
+            transform: rotateY(180deg);
+            background: linear-gradient(to left, rgb(var(--c-stone-100)), rgb(var(--c-stone-50)) 60%);
+            pointer-events: none;
+        }
+        /* 纸的背面只在翻的那 0.7 秒里要。平时它叠在正面上面（转了 180°、背面藏着，看不见），
+           但滚动的命中还会落到它身上 → 正面滚不动。不翻的时候干脆不画。 */
+        .diary-page:not(.is-turning) .diary-back { display: none; }
+        .diary-shade {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            opacity: 0;
+            background: linear-gradient(to left, rgb(var(--c-stone-900) / .28), rgb(var(--c-stone-900) / .04) 55%, transparent);
+        }
+        .diary-page.is-turning .diary-shade { animation: diary-shade .7s ease-in-out; }
+        .diary-page.is-turning .diary-face { box-shadow: 0 18px 40px -12px rgb(var(--c-stone-900) / .35); }
+        @keyframes diary-shade { 0% { opacity: 0; } 45% { opacity: 1; } 100% { opacity: 0; } }
+        .diary-book.is-turning::after {
+            content: '';
+            position: absolute;
+            top: 0; bottom: 0; left: 0;
+            width: 46%;
+            pointer-events: none;
+            z-index: 9999;
+            border-radius: 6px 0 0 6px;
+            background: linear-gradient(to right, rgb(var(--c-stone-900) / .16), transparent);
+            animation: diary-shade .7s ease-in-out;
+        }
+        .diary-text { font-family: 'Noto Serif SC', serif; white-space: pre-wrap; word-break: break-word; }
+        /* 用户来信区样式：暖色底与白纸日记页区分 */
+        .diary-letter { display: block; width: 100%; text-align: left; border-radius: var(--radius-xl); background: var(--avatar-user-bg); padding: 8px 12px; }
+        .diary-letter:active { filter: brightness(.97); }
+        .diary-letter-snip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+        .diary-letter-card { border-radius: var(--radius-2xl); background: var(--avatar-user-bg); padding: 14px 16px; }
+        .diary-letter-text { font-size: var(--fs-base); line-height: 1.75; color: rgb(var(--c-stone-700)); white-space: pre-wrap; word-break: break-word; }
+
+        /* 日历格：手机上每格 ≥ 40px。三种标记长得不一样：纪念日 = 右上角一颗星（琥珀色），
+           随笔 = 数字下面一个小圆点（深灰），经期 = 整格浅玫瑰底 + 底边一道（进行中那几天是虚线）。 */
+        .cal-cell {
+            position: relative;
+            min-width: 40px;
+            height: 44px;
+            border-radius: var(--radius-lg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: var(--fs-sm);
+            color: rgb(var(--c-stone-700));
+            -webkit-tap-highlight-color: transparent;
+        }
+        .cal-cell:active { background: rgb(var(--c-stone-100)); }
+        .cal-cell.is-other { color: rgb(var(--c-gray-300)); }
+        .cal-cell.is-today .cal-num { font-weight: 700; color: rgb(var(--c-white)); background: rgb(var(--c-stone-800)); }
+        .cal-cell.is-picked { box-shadow: inset 0 0 0 1.5px rgb(var(--c-stone-400)); }
+        .cal-num { width: 28px; height: 28px; line-height: 28px; border-radius: 9999px; text-align: center; }
+        .cal-cell.has-period { background: rgb(var(--c-rose-50)); }
+        .cal-cell.has-period::after {
+            content: ''; position: absolute; left: 4px; right: 4px; bottom: 3px; height: 3px;
+            border-radius: 2px; background: rgb(var(--c-rose-300));
+        }
+        .cal-cell.has-period.is-ongoing::after {
+            background: repeating-linear-gradient(to right, rgb(var(--c-rose-300)) 0 4px, transparent 4px 7px);
+        }
+        .cal-star { position: absolute; top: 2px; right: 3px; font-size: var(--fs-tiny); line-height: 1; color: rgb(var(--c-amber-500)); }
+        .cal-dot { position: absolute; bottom: 7px; width: 4px; height: 4px; border-radius: 9999px; background: rgb(var(--c-stone-500)); }
+

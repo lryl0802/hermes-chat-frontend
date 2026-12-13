@@ -1,0 +1,33 @@
+/* 状态页的样式（块 V6）：条 / 拉扯那张纸 / 温度带 / 长文本自己滚。从 index.html 原样搬来，一个字没改（连缩进）。
+   读的是 index.html 里 :root 的主题变量；index.html 在 head 里那段 style 结束后面用 link 引这份（排在日记那份前面）。 */
+        /* ── 状态页（块 V6，）：条 / 拉扯那张纸 / 温度带 / 长文本自己滚（小屋那几条 10-18 晚跟着搬去日记页了）── */
+        .xc-bar { height: 6px; border-radius: var(--radius-full); background: rgb(var(--c-stone-100)); overflow: hidden; }
+        .xc-bar > i { display: block; height: 100%; border-radius: inherit; background: rgb(var(--c-stone-400)); }
+        .xc-bar.is-warm > i { background: rgb(var(--c-amber-400)); }
+        .xc-bar.is-cool > i { background: rgb(var(--c-gray-400)); }
+        .xc-label { font-size: var(--fs-xs); line-height: var(--lh-xs); color: rgb(var(--c-stone-400)); letter-spacing: 0.05em; margin-bottom: 6px; }
+        .xc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: var(--radius-full);
+                   background: rgb(var(--c-stone-50)); color: rgb(var(--c-stone-600)); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+        .xc-scroll { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+        .xc-note { border-radius: var(--radius-2xl); border: 1px solid rgb(var(--c-stone-100)); background: rgb(var(--c-page)); padding: 14px 16px; }
+        /* 内在张力 · 24 小时温度带：一样驱力一排，涨 = 往上鼓（暖），落 = 往下凹（灰）；几排同一把尺子。
+           点哪一小时，底下那行写那一小时的数。 */
+        .xc-ridge { position: relative; }
+        .xc-ridge-row { display: grid; grid-template-columns: 3.5rem 1fr; align-items: end; }
+        .xc-ridge-row + .xc-ridge-row { margin-top: 2px; }
+        .xc-ridge-name { font-size: var(--fs-xs); line-height: var(--lh-xs); color: rgb(var(--c-stone-600)); padding-bottom: 12px; }
+        .xc-ridge svg { display: block; width: 100%; height: 44px; overflow: visible; }
+        .xc-ridge .up { fill: rgb(var(--c-amber-400) / .8); stroke: none; }
+        .xc-ridge .down { fill: rgb(var(--c-gray-300)); stroke: none; }
+        .xc-ridge .base { stroke: rgb(var(--c-stone-200)); stroke-width: 1; }
+        .xc-ridge .hl { fill: rgb(var(--c-stone-100)); }
+        .xc-ridge .pick { stroke: rgb(var(--c-stone-500)); stroke-width: 1; stroke-dasharray: 2 2; }
+        .xc-ridge-axis { position: relative; height: 16px; font-size: var(--fs-xs); line-height: 16px; color: rgb(var(--c-stone-400)); }
+        .xc-ridge-axis > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+        .xc-ridge-axis > span:last-child { transform: translateX(-100%); }
+        .xc-ridge-hit { position: absolute; inset: 0 0 16px 3.5rem; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+        .xc-trail { position: relative; padding-left: 16px; }
+        .xc-trail::before { content: ''; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 1px; background: rgb(var(--c-stone-200)); }
+        .xc-trail > li { position: relative; }
+        .xc-trail > li::before { content: ''; position: absolute; left: -15px; top: 7px; width: 7px; height: 7px; border-radius: 9999px;
+                                 background: rgb(var(--c-white)); border: 1.5px solid rgb(var(--c-stone-400)); }

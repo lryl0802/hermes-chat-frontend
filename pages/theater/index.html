@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f7f4">
+  <title>小剧场 · 电子书</title>
+  <link rel="stylesheet" href="/pages/theater/theater.css?v=20261123i">
+</head>
+<body class="theater-page" data-theater-page>
+  <header class="theater-page-head">
+    <a class="theater-back" href="/" aria-label="返回主页">←</a>
+    <div class="theater-page-title">
+      <span>STORY BOOKS</span>
+      <h1>小剧场</h1>
+    </div>
+  </header>
+
+  <main class="theater-page-main">
+    <section class="theater-shelf" aria-labelledby="theater-shelf-title">
+      <div class="theater-section-head">
+        <div>
+          <p>我的书</p>
+          <h2 id="theater-shelf-title">目录</h2>
+        </div>
+        <button type="button" class="theater-reload" data-theater-reload>刷新</button>
+      </div>
+      <div class="theater-books" data-theater-books aria-live="polite">
+        <p class="theater-placeholder">书单取的路上…</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/pages/theater/theater.js?v=20261123i"></script>
+</body>
+</html>

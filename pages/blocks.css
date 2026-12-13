@@ -1,0 +1,187 @@
+/* 对话分块卡片。类型只通过 data-block-type 改一点色，未知类型自然落回默认。 */
+
+.chat-block-card,
+.chat-block-ongoing {
+    --chat-block-accent: rgb(var(--c-stone-400));
+    --chat-block-tint: rgb(var(--c-stone-50) / 0.82);
+    --chat-block-border: rgb(var(--c-stone-200) / 0.82);
+}
+
+.chat-block-card[data-block-type="trip"],
+.chat-block-ongoing[data-block-type="trip"] {
+    --chat-block-accent: rgb(var(--c-emerald-500));
+    --chat-block-tint: rgb(var(--c-emerald-50) / 0.62);
+    --chat-block-border: rgb(var(--c-emerald-200) / 0.72);
+}
+
+.chat-block-card[data-block-type="beach"],
+.chat-block-ongoing[data-block-type="beach"] {
+    --chat-block-accent: rgb(var(--c-orange-400));
+    --chat-block-tint: rgb(var(--c-orange-50) / 0.64);
+    --chat-block-border: rgb(var(--c-orange-200) / 0.72);
+}
+
+.chat-block-card {
+    width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--chat-block-border);
+    border-radius: 18px;
+    background: linear-gradient(145deg, var(--chat-block-tint), rgb(var(--c-white) / 0.9));
+    box-shadow: 0 1px 2px rgb(var(--c-stone-900) / 0.025);
+}
+
+.chat-block-head {
+    width: 100%;
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 13px;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--c-stone-700));
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.chat-block-head:focus-visible {
+    outline: 2px solid var(--chat-block-accent);
+    outline-offset: -2px;
+}
+
+.chat-block-marker {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    border-radius: 999px;
+    background: var(--chat-block-accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--chat-block-accent) 12%, transparent);
+}
+
+.chat-block-heading {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.chat-block-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    color: rgb(var(--c-stone-700));
+}
+
+.chat-block-subtitle {
+    flex: 0 0 auto;
+    font-size: 10px;
+    line-height: 16px;
+    color: rgb(var(--c-stone-400));
+    font-variant-numeric: tabular-nums;
+}
+
+.chat-block-chevron {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    margin: 0 3px 4px 1px;
+    border-right: 1.5px solid rgb(var(--c-stone-400));
+    border-bottom: 1.5px solid rgb(var(--c-stone-400));
+    transform: rotate(45deg);
+    transition: transform 0.18s ease;
+}
+
+.chat-block-head[aria-expanded="true"] .chat-block-chevron {
+    margin-bottom: -2px;
+    transform: rotate(225deg);
+}
+
+.chat-block-summary {
+    margin: 0 13px 12px 31px;
+    color: rgb(var(--c-stone-500));
+    font-size: 12px;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.chat-block-body {
+    padding: 10px 11px 12px;
+    border-top: 1px solid var(--chat-block-border);
+    background: rgb(var(--c-white) / 0.46);
+}
+
+.chat-block-message {
+    padding: 4px 0;
+}
+
+.chat-block-message + .chat-block-message {
+    border-top: 1px dashed rgb(var(--c-stone-200) / 0.65);
+}
+
+.chat-block-message .message-group {
+    animation: none;
+}
+
+.chat-block-empty {
+    padding: 14px 4px;
+    color: rgb(var(--c-stone-400));
+    font-size: 11px;
+    text-align: center;
+}
+
+.chat-block-ongoing {
+    width: fit-content;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px 3px 7px;
+    border: 1px solid var(--chat-block-border);
+    border-radius: 999px;
+    background: var(--chat-block-tint);
+    color: rgb(var(--c-stone-400));
+    font-size: 10px;
+    line-height: 16px;
+    user-select: none;
+}
+
+.chat-block-ongoing-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--chat-block-accent);
+    animation: chat-block-pulse 1.8s ease-in-out infinite;
+}
+
+.chat-block-ongoing-name {
+    max-width: 210px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: rgb(var(--c-stone-500));
+}
+
+.chat-block-ongoing-state {
+    color: rgb(var(--c-stone-400) / 0.82);
+}
+
+@keyframes chat-block-pulse {
+    0%, 100% { opacity: 0.42; }
+    50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-block-ongoing-dot {
+        animation: none;
+    }
+    .chat-block-chevron {
+        transition: none;
+    }
+}

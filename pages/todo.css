@@ -1,0 +1,17 @@
+/* 块 V4 · 待办（文件夹）的样式：桌面两栏 / 手机两层。从 index.html 的 <style> 原样搬来，一个字没改（连缩进）。
+   index.html 在 style 结束后面用 link 引这份（排在状态、日记那两行前面）。全是 #view-todo 开头的规则。 */
+        /* ── 文件夹视图（第十轮，）────────────────────────────────
+           桌面 / 平板：左边一棵树 + 右边正文，两栏并排。
+           手机：一屏放不下两栏，改成两层——列表 → 点进去看正文 → 返回。
+           「现在是哪一层」靠 #view-todo 上的 .files-showing-detail 记，
+           宽度判断交给媒体查询（不靠 JS 量 innerWidth，转屏 / 软键盘都不怕）。 */
+        #view-todo .files-list-pane   { display: block; }
+        #view-todo .files-detail-pane { display: flex; }
+        #view-todo .files-back        { display: none; }
+        @media (max-width: 767px) {
+            #view-todo .files-detail-pane { display: none; }
+            #view-todo .files-back { display: inline-flex; }
+            #view-todo.files-showing-detail .files-list-pane { display: none; }
+            #view-todo.files-showing-detail .files-detail-pane { display: flex; }
+        }
+

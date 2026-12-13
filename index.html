@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <script>
+        // 可选：钉住的默认会话 ID（留空则自动新建或使用本地记录的会话）。
+        // 想临时用别的会话：地址后面加 ?session=<id>；想另开一条：?session=new
+        window.APP_PINNED_SESSION = '';
+    </script>
+    <script>
+        // 登录校验（auth/server.js）：cookie 过期 / 没登录时，同源请求会被 nginx 挡下——
+        //   要么直接 401，要么被 error_page 302 到 /login（fetch 会跟过去，拿到的是登录页）。
+        // 两种都送去 /login?next=<当前页>，登录完回来接着用。401 先问一句 /auth 确认真是没登录
+        // （别把网关自己的 401 当成登录过期）；没切 nginx 之前 /auth 不存在，落到 index.html 回 200，不会误跳。
+        (function () {
+            const origFetch = window.fetch && window.fetch.bind(window);
+            if (!origFetch) return;
+            let going = false;
+            function goLogin() {
+                if (going) return;
+                going = true;
+                location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash);
+            }
+            window.appGoLogin = goLogin;
+            window.appCheckLogin = async function () {
+                try {
+                    const r = await origFetch('/auth', { cache: 'no-store', credentials: 'same-origin' });
+                    if (r.status === 401) { goLogin(); return false; }
+                } catch (e) { /* 断网之类：不当成没登录 */ }
+                return true;
+            };
+            window.fetch = async function (input, init) {
+                const res = await origFetch(input, init);
+                try {
+                    const u = new URL(res.url || (typeof input === 'string' ? input : (input && input.url) || ''), location.href);
+                    if (u.origin === location.origin) {
+                        if (res.redirected && u.pathname === '/login') goLogin();
+                        else if (res.status === 401 && u.pathname !== '/auth') window.appCheckLogin();
+                    }
+                } catch (e) { /* 拿不到 url 的（测试替身之类）：原样放过 */ }
+                return res;
+            };
+        })();
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI 助手</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // ── 主题────────────────────────────────────────────
+        // 颜色 / 圆角 / 字号只有一个出处：下面 <style> 里的 :root。这里让 Tailwind 的色板、圆角、字号
+        // 全部改读那些变量——**类名一个没换**（bg-stone-800 还是 bg-stone-800），算出来的数也跟 Tailwind 默认一样，
+        // 所以画面一模一样。以后换肤：只覆盖 :root 里的变量（或挂一套 [data-skin="…"] { --c-stone-800: … }），不用碰类名。
+        // jsdom / CDN 没加载时 window.tailwind 不存在：跳过（类名照样在，只是没样式，跟原来一样）。
+        (function () {
+            if (!window.tailwind) return;
+            const c = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
+            const pal = (fam) => Object.fromEntries([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map(s => [s, c(`${fam}-${s}`)]));
+            const fs = (name) => [`var(--fs-${name})`, { lineHeight: `var(--lh-${name})` }];
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        colors: {
+                            white: c('white'), black: c('black'), page: c('page'),
+                            stone: pal('stone'), gray: pal('gray'), red: pal('red'), orange: pal('orange'),
+                            amber: pal('amber'), emerald: pal('emerald'), rose: pal('rose'),
+                        },
+                        borderRadius: {
+                            sm: 'var(--radius-sm)', DEFAULT: 'var(--radius)', md: 'var(--radius-md)', lg: 'var(--radius-lg)',
+                            xl: 'var(--radius-xl)', '2xl': 'var(--radius-2xl)', '3xl': 'var(--radius-3xl)', full: 'var(--radius-full)',
+                            tile: 'var(--radius-tile)', modal: 'var(--radius-modal)', card: 'var(--radius-card)', phone: 'var(--radius-phone)',
+                        },
+                        fontSize: {
+                            xs: fs('xs'), sm: fs('sm'), base: fs('base'), lg: fs('lg'), xl: fs('xl'),
+                            '2xl': fs('2xl'), '3xl': fs('3xl'), '5xl': fs('5xl'),
+                            micro: 'var(--fs-micro)', tiny: 'var(--fs-tiny)', mini: 'var(--fs-mini)',
+                            note: 'var(--fs-note)', 'note-plus': 'var(--fs-note-plus)', tree: 'var(--fs-tree)',
+                        },
+                    },
+                },
+            };
+        })();
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+
+        /* 语音条：左边圆键里三道声波（播放时依次亮），中间一排音波，右边时长。 */
+        .vb-wave{display:inline-flex;align-items:center;gap:2px;}
+        .vb-wave i{display:block;width:2px;border-radius:99px;background:currentColor;
+                   opacity:.42;transform-origin:center bottom;}
+        .vb-wave i:nth-child(1){height:6px;}
+        .vb-wave i:nth-child(2){height:10px;}
+        .vb-wave i:nth-child(3){height:14px;}
+        .vb-wave.is-playing i{animation:vbPulse .85s ease-in-out infinite;}
+        .vb-wave.is-playing i:nth-child(1){animation-delay:0s;}
+        .vb-wave.is-playing i:nth-child(2){animation-delay:.13s;}
+        .vb-wave.is-playing i:nth-child(3){animation-delay:.26s;}
+        @keyframes vbPulse{
+            0%,100%{transform:scaleY(.5);opacity:.45;}
+            45%{transform:scaleY(1);opacity:1;}
+        }
+        @media (prefers-reduced-motion: reduce){ .vb-wave.is-playing i{animation:none;opacity:1;} }
+
+        .vb-bar{display:block;width:2.5px;border-radius:99px;background:currentColor;
+                opacity:.26;transition:opacity .14s ease;}
+        .vb-bar.is-lit{opacity:1;}
+        @media (prefers-reduced-motion: reduce){ .vb-bar{transition:none;} }
+        /* ══ 主题变量：颜色 / 圆角 / 字号的唯一出处══════════════════
+           页面别处一律引用这里（Tailwind 类名经 tailwind.config 读、CSS 用 var()、JS 用 themeVar()），不许再写死 #xxxxxx。
+           换肤：覆盖这一块里的变量即可。现在这套数 = Tailwind 默认色板 + 原来页面上写死的那几个，画面一模一样。
+           色板存成「r g b」三个数（不是 #hex），Tailwind 那边才带得上 /50 这种透明度。 */
+        :root {
+            /* 色板（跟 Tailwind v3 默认一致） */
+            --c-white: 255 255 255;
+            --c-black: 0 0 0;
+            --c-stone-50: 250 250 249;  --c-stone-100: 245 245 244; --c-stone-200: 231 229 228; --c-stone-300: 214 211 209;
+            --c-stone-400: 168 162 158; --c-stone-500: 120 113 108; --c-stone-600: 87 83 78;    --c-stone-700: 68 64 60;
+            --c-stone-800: 41 37 36;    --c-stone-900: 28 25 23;    --c-stone-950: 12 10 9;
+            --c-gray-50: 249 250 251;   --c-gray-100: 243 244 246;  --c-gray-200: 229 231 235;  --c-gray-300: 209 213 219;
+            --c-gray-400: 156 163 175;  --c-gray-500: 107 114 128;  --c-gray-600: 75 85 99;     --c-gray-700: 55 65 81;
+            --c-gray-800: 31 41 55;     --c-gray-900: 17 24 39;     --c-gray-950: 3 7 18;
+            --c-red-50: 254 242 242;    --c-red-100: 254 226 226;   --c-red-200: 254 202 202;   --c-red-300: 252 165 165;
+            --c-red-400: 248 113 113;   --c-red-500: 239 68 68;     --c-red-600: 220 38 38;     --c-red-700: 185 28 28;
+            --c-red-800: 153 27 27;     --c-red-900: 127 29 29;     --c-red-950: 69 10 10;
+            --c-orange-50: 255 247 237; --c-orange-100: 255 237 213; --c-orange-200: 254 215 170; --c-orange-300: 253 186 116;
+            --c-orange-400: 251 146 60; --c-orange-500: 249 115 22; --c-orange-600: 234 88 12;   --c-orange-700: 194 65 12;
+            --c-orange-800: 154 52 18;  --c-orange-900: 124 45 18;  --c-orange-950: 67 20 7;
+            --c-amber-50: 255 251 235;  --c-amber-100: 254 243 199; --c-amber-200: 253 230 138;  --c-amber-300: 252 211 77;
+            --c-amber-400: 251 191 36;  --c-amber-500: 245 158 11;  --c-amber-600: 217 119 6;    --c-amber-700: 180 83 9;
+            --c-amber-800: 146 64 14;   --c-amber-900: 120 53 15;   --c-amber-950: 69 26 3;
+            --c-emerald-50: 236 253 245; --c-emerald-100: 209 250 229; --c-emerald-200: 167 243 208; --c-emerald-300: 110 231 183;
+            --c-emerald-400: 52 211 153; --c-emerald-500: 16 185 129; --c-emerald-600: 5 150 105;    --c-emerald-700: 4 120 87;
+            --c-emerald-800: 6 95 70;    --c-emerald-900: 6 78 59;    --c-emerald-950: 2 44 34;
+            --c-rose-50: 255 241 242;   --c-rose-100: 255 228 230;  --c-rose-200: 254 205 211;  --c-rose-300: 253 164 175;
+            --c-rose-400: 251 113 133;  --c-rose-500: 244 63 94;    --c-rose-600: 225 29 72;    --c-rose-700: 190 18 60;
+            --c-rose-800: 159 18 57;    --c-rose-900: 136 19 55;    --c-rose-950: 76 5 25;
+
+            /* 语义色（换肤先改这一层；页面上原来写死的几个数都收在这儿） */
+            --c-page: 248 247 244;                                   /* 页面底色 #F8F7F4（bg-page / border-page） */
+            --avatar-user-bg: rgb(242 238 231);   --avatar-user-fg: rgb(139 122 97);       /* 用户头像：浅暖底 + 字 */
+            --avatar-assistant-bg: rgb(232 236 241); --avatar-assistant-fg: rgb(91 102 114); /* 我的头像：浅灰蓝底 + 字 */
+            --copy-btn-fg: rgb(var(--c-stone-400));
+            --copy-btn-bg: rgb(var(--c-stone-500) / 0.10);
+            --copy-btn-fg-hover: rgb(var(--c-stone-600));
+            --copy-btn-bg-hover: rgb(var(--c-stone-500) / 0.18);
+            --copy-btn-fg-done: rgb(var(--c-emerald-600));
+            --code-copy-fg: rgb(var(--c-stone-300));
+            --code-copy-bg: rgb(var(--c-white) / 0.14);
+            --code-copy-fg-hover: rgb(var(--c-white));
+            --code-copy-bg-hover: rgb(var(--c-white) / 0.26);
+            --cursor-color: rgb(var(--c-stone-600));                 /* 流式时那个 ▊ 光标 */
+
+            /* 圆角（Tailwind 默认那几档 + 原来写成 rounded-[NNpx] 的几档） */
+            --radius-sm: 0.125rem; --radius: 0.25rem; --radius-md: 0.375rem; --radius-lg: 0.5rem;
+            --radius-xl: 0.75rem;  --radius-2xl: 1rem; --radius-3xl: 1.5rem;  --radius-full: 9999px;
+            --radius-tile: 24px;   /* 「更多」页的方格 */
+            --radius-modal: 28px;  /* 弹窗 */
+            --radius-card: 32px;   /* 首页卡片 / 底部导航条 */
+            --radius-phone: 40px;  /* 手机外壳 */
+
+            /* 字号（Tailwind 默认那几档带行高 + 原来写成 text-[NNpx] 的几档） */
+            --fs-xs: 0.75rem;   --lh-xs: 1rem;
+            --fs-sm: 0.875rem;  --lh-sm: 1.25rem;
+            --fs-base: 1rem;    --lh-base: 1.5rem;
+            --fs-lg: 1.125rem;  --lh-lg: 1.75rem;
+            --fs-xl: 1.25rem;   --lh-xl: 1.75rem;
+            --fs-2xl: 1.5rem;   --lh-2xl: 2rem;
+            --fs-3xl: 1.875rem; --lh-3xl: 2.25rem;
+            --fs-5xl: 3rem;     --lh-5xl: 1;
+            --fs-micro: 9px;      /* text-micro：最小的注脚 */
+            --fs-tiny: 10px;      /* text-tiny：状态行、时间戳、底部导航字 */
+            --fs-mini: 11px;      /* text-mini：提示条 */
+            --fs-note: 12px;      /* text-note */
+            --fs-note-plus: 12.5px;
+            --fs-tree: 13px;      /* text-tree：文件夹那棵树 */
+        }
+
+        body {
+            background-color: rgb(var(--c-page));
+            font-family: 'Inter', -apple-system, sans-serif;
+            overflow-x: hidden;
+        }
+        .serif { font-family: 'Noto Serif SC', serif; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* 页面切换过渡效果 */
+        .view-transition {
+            transition: opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
+        }
+        .view-hidden {
+            opacity: 0;
+            transform: translateY(8px);
+            pointer-events: none;
+            position: absolute;
+            width: 100%;
+            left: 0;
+            top: 0;
+            visibility: hidden;
+        }
+
+        /* 思考链折叠平滑过渡 */
+        .collapsible-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease-in-out;
+            opacity: 0;
+        }
+        .collapsible-content.expanded {
+            max-height: 500px;
+            opacity: 1;
+        }
+
+        /* 消息里的「复制」小按钮（第七轮第 2 条）：链接 / 代码块旁边，手机点一下就复制。
+           移动端 / WebUI 通用样式，手机上不用再去拖选一长串。 */
+        .msg-copy-btn {
+            display: inline-flex;
+            align-items: center;
+            flex-shrink: 0;
+            margin-left: 4px;
+            padding: 0 6px;
+            border: none;
+            border-radius: var(--radius-md);
+            font-size: var(--fs-tiny);
+            line-height: 18px;
+            color: var(--copy-btn-fg);
+            background: var(--copy-btn-bg);
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+            vertical-align: middle;
+            transition: color .15s, background .15s;
+        }
+        .msg-copy-btn:hover { color: var(--copy-btn-fg-hover); background: var(--copy-btn-bg-hover); }
+        .msg-copy-btn.copied { color: var(--copy-btn-fg-done); }
+
+        /* 代码块：给「复制」按钮一个落脚的定位容器（按钮浮在右上角） */
+        .code-block { position: relative; }
+        .code-block > .msg-copy-btn {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            margin-left: 0;
+            background: var(--code-copy-bg);
+            color: var(--code-copy-fg);
+        }
+        .code-block > .msg-copy-btn:hover { background: var(--code-copy-bg-hover); color: var(--code-copy-fg-hover); }
+
+        /* 骨架屏和打字机光标动画 */
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .4; }
+        }
+        .animate-pulse-soft {
+            animation: pulse-soft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes blink {
+            50% { opacity: 0; }
+        }
+        .cursor-blink::after {
+            content: '▊';
+            display: inline-block;
+            margin-left: 2px;
+            animation: blink 0.8s infinite;
+            color: var(--cursor-color);
+        }
+
+        /* 表情包库面板过渡 */
+        .sticker-panel {
+            transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
+        }
+
+        /* 底部导航：波浪向上探 20px，并与条身重叠 1px，避免白色半透明之间露出接缝。 */
+        .bottom-nav-wave {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: calc(100% - 1px);
+            width: 100%;
+            height: 20px;
+            pointer-events: none;
+        }
+        .bottom-nav-wave path {
+            fill: rgb(var(--c-white) / 0.8);
+        }
+        /* 内容页给导航条、凸出的圆钮和 iPhone 安全区一起让位。 */
+        .bottom-nav-safe {
+            padding-bottom: calc(112px + max(10px, env(safe-area-inset-bottom)));
+        }
+
+        /* ── 文件夹视图（块 V4）：搬去 pages/todo.css（style 结束后面那行 link 引的）── */
+
+        /* ── 日记本 + 日历格（块 V5）：搬去 pages/diary.css（style 结束后面那行 link 引的）── */
+
+        /* ── 状态页（块 V6）：搬去 pages/xinchao.css（style 结束后面那行 link 引的）── */
+    </style>
+    <link rel="stylesheet" href="/pages/todo.css?v=20261023">
+    <link rel="stylesheet" href="/pages/xinchao.css?v=20261021">
+    <link rel="stylesheet" href="/pages/diary.css?v=20261021">
+    <link rel="stylesheet" href="/pages/blocks.css?v=20261115b">
+    <link rel="stylesheet" href="/pages/oldmaid.css?v=20261115">
+    <link rel="preload" as="style" href="/pages/gomoku.css?v=20261204c">
+    <link rel="preload" as="style" href="/pages/blackjack.css?v=20261204c">
+    <!-- <link rel="stylesheet" href="/pages/gomoku.css?v=20261204b"> -->
+    <!-- <link rel="stylesheet" href="/pages/blackjack.css?v=20261204b"> -->
+    <link rel="stylesheet" href="/pages/scoreboard.css?v=20261115">
+    <link rel="stylesheet" href="/pages/lovebook.css?v=20261117e">
+    <link rel="stylesheet" href="/pages/theater/theater.css?v=20261123i">
+    <link rel="stylesheet" href="/pages/picker.css?v=20261128d">
+</head>
+<body class="min-h-screen bg-page flex justify-center text-gray-900 selection:bg-orange-100">
+
+    <!-- ══════════════════════════════════════════════════════════════════════════════════
+         HTML 块地图（2026-10-16 前端分块第一版）。每块开头有「块：编号 · 名字」，写着管什么 / 入口 / 依赖。
+         脚本那边的块地图在 <script> 一开头；主题（颜色 / 圆角 / 字号）在 <head> 的 :root。
+           S0 外壳            手机容器（页面底色 bg-page；假状态栏 2026-10-17 拿掉了；同天下午卡片样式也拿掉，底色铺满整屏）
+           V1 主页「今天的家」（日期天气 / 纪念日 + 头像 / 此刻 / 日记 + 入口）   V2 更多            V3 设置（挂在「更多」下面）
+           V4 待办（文件夹）  V5 日记本（第一页日历 + 翻页日记）   V6 状态（留位置：入口 + 空壳）
+           R  主房间（对话）  房间外壳 = 顶栏 [data-ui="room-header"] / 列表 [data-ui="room-list"] / 输入区 [data-ui="room-composer"]
+                              里面还挂着：搜索条、表情包面板、＋菜单、右上角弹窗（R3 / R9）
+           R10 单条语音浮层   R11 语音通话页 + 打不了电话的提示框
+           N1 底部导航        主页 / 日记 / [对话] / 状态 / 待办 / 更多
+         公共件在 HTML 里的样子：图标都写成 <span data-icon="名字">（P0，启动时统一填），
+         颜色只用 Tailwind 色板类或 bg-page（都读 :root），不写 #xxxxxx。
+         ══════════════════════════════════════════════════════════════════════════════════ -->
+
+    <!-- 块：S0 · 外壳（手机容器）。管：整页的壳子和底色；入口：无（一直在）；依赖：:root（bg-page）
+         页面背景统一铺满整屏：外面那层「手机壳卡片」拿掉了 ——
+         body 不再留四周的边（py-6 px-4），壳子不再有圆角 / 投影 / 描边，高度至少一屏（100dvh）。底色 bg-page 直接铺满整屏，
+         主页 / 更多 / 设置 / 状态跟日记、待办、对话一样贴边。里面各页的内容一个没动（宽屏上内容还是居中 400px 一栏，两边同一个底色）。 -->
+    <div data-ui="shell" class="w-full max-w-[400px] bg-page min-h-[100dvh] relative flex flex-col overflow-hidden">
+
+        <!-- 页面里画的那条假状态栏（09:41 / 信号 / 电量）拿掉了：手机自己有一条，叠成两条。
+             它原来占的 40px 不留空白，主内容区上边距 pt-2 → pt-4，内容整体上移一截。 -->
+
+        <!-- 主内容区 -->
+        <main class="flex-1 px-6 pt-4 relative">
+            
+            <!-- 块：V1 · 主页「今天的家」。
+                 管：① 日期 + 本地天气 ② 纪念日（在一起第 N 天 + 距下一个纪念日）+ 两个头像（点了换）
+                     ③ 此刻（状态）④ 今天的日记 + 四个大入口（打电话 / 待办 / 日记 / 状态）。
+                 数据：一律同源 GET /home/today（files-server.py 那条 /home/，服务端去拿天气 / 读纪念日 / 请求状态服务 18110 / 读小屋）；
+                       头像 GET /home/avatars，换 POST /home/avatars/<谁>。页面不直打外网，也不直打 18110。
+                 拿不到的那一样写「今天没取到」，不空着。
+                 入口：底部「主页」→ switchView('home')，也是进页面默认那一屏；依赖：脚本块 V1、公共件 P0 图标 / P1 头像、:root -->
+            <!-- 1. 首页视图 (Home View) -->
+            <div id="view-home" class="view-transition space-y-5 bottom-nav-safe">
+                <!-- ① 日期 + 天气 -->
+                <div data-home="date" class="px-1">
+                    <div id="home-date" class="text-2xl font-medium text-gray-800">&nbsp;</div>
+                    <div id="home-weather" class="text-sm text-stone-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                        <span data-icon="MapPin" data-icon-size="14" class="text-stone-400"></span>
+                        <span id="home-weather-text">本地 · 天气加载中…</span>
+                    </div>
+                </div>
+
+                <!-- ② 纪念日 + 两个头像 -->
+                <div data-home="anniv" class="bg-white rounded-card p-7 shadow-sm border border-gray-50 flex flex-col items-center text-center">
+                    <div class="flex items-center gap-3">
+                        <button type="button" id="home-avatar-user" data-home-avatar="user" onclick="homePickAvatar('user')" title="换我的头像" class="rounded-full ring-4 ring-stone-50 active:scale-95 transition-transform"></button>
+                        <svg viewBox="0 0 80 20" class="w-20 h-5 text-gray-200" aria-hidden="true"><path d="M2,10 Q20,2 40,10 T78,10" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+                        <button type="button" id="home-avatar-assistant" data-home-avatar="assistant" onclick="homePickAvatar('assistant')" title="更换助手头像" class="rounded-full ring-4 ring-stone-50 active:scale-95 transition-transform"></button>
+                    </div>
+                    <input type="file" id="home-avatar-input" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden">
+                    <div id="home-avatar-status" class="text-micro text-stone-300 mt-2 min-h-[14px]"></div>
+                    <div class="text-gray-400 text-xs mt-3 tracking-widest">在一起</div>
+                    <div id="home-days" class="text-5xl font-serif my-2 italic text-stone-800 font-bold">…</div>
+                    <div id="home-since" class="text-gray-300 text-xs">&nbsp;</div>
+                    <div id="home-next" class="text-xs text-stone-500 mt-3">&nbsp;</div>
+                </div>
+
+                <!-- ③ 此刻（状态） -->
+                <div data-home="now" class="bg-white rounded-card p-6 shadow-sm border border-gray-50">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-base font-medium text-gray-800">此刻</h3>
+                        <span class="text-tiny text-stone-400 flex items-center gap-1"><span data-icon="Xinchao" data-icon-size="12"></span>状态</span>
+                    </div>
+                    <p id="home-now" class="text-sm text-stone-600 leading-relaxed whitespace-pre-line line-clamp-6">取的路上…</p>
+                </div>
+
+                <!-- ④ 今天的日记 + 大入口 -->
+                <div data-home="diary" class="px-1 flex items-center gap-2 text-sm text-stone-500">
+                    <span data-icon="Diary" data-icon-size="16" class="text-stone-400"></span>
+                    <span id="home-diary">日记取的路上…</span>
+                </div>
+                <a href="/pages/moments/" class="bg-white rounded-card px-5 py-4 shadow-sm border border-gray-50 flex items-center gap-3.5 text-stone-600 active:scale-[0.99] transition-transform">
+                    <span class="w-10 h-10 rounded-tile bg-stone-50 flex items-center justify-center text-stone-500 shrink-0"><span data-icon="PenLine" data-icon-size="20"></span></span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-medium text-gray-800">留言板</span>
+                        <span class="block mt-0.5 text-micro text-stone-400">写两句，什么时候翻到就什么时候看</span>
+                    </span>
+                    <span class="text-stone-300 text-lg" aria-hidden="true">→</span>
+                </a>
+                <div data-home="entries" class="grid grid-cols-4 gap-3">
+                    <button type="button" data-home-entry="call" onclick="homeEntry('call')" class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-stone-600">
+                        <span data-icon="Phone" data-icon-size="24"></span><span class="text-xs font-medium">打电话</span>
+                    </button>
+                    <a href="/pages/music/" data-home-entry="music" aria-label="打开音乐播放器" class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-stone-600">
+                        <span data-icon="Music" data-icon-size="24"></span><span class="text-xs font-medium">音乐</span>
+                    </a>
+                    <button type="button" data-home-entry="diary" onclick="homeEntry('diary')" class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-stone-600">
+                        <span data-icon="Diary" data-icon-size="24"></span><span class="text-xs font-medium">日记</span>
+                    </button>
+                    <a href="/pages/theater/" data-home-entry="theater" class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-stone-600">
+                        <span data-icon="PenLine" data-icon-size="24"></span><span class="text-xs font-medium">小剧场</span>
+                    </a>
+                    <a href="/cat/" data-home-entry="cat" aria-label="打开猫猫" class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-stone-600">
+                        <span data-icon="PawPrint" data-icon-size="24"></span><span class="text-xs font-medium">猫猫</span>
+                    </a>
+                    <a href="/pages/reminders/" data-home-entry="reminders" aria-label="打开提醒单" class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-stone-600">
+                        <span data-icon="CalendarCheck" data-icon-size="24"></span><span class="text-xs font-medium">提醒</span>
+                    </a>
+                </div>
+
+                <!-- 块：V1 补充 · 去过的地方（任务 62）。只读 /trip-data/places.json；没有数据时整格保持隐藏。 -->
+                <section id="trip-wall" data-home="trip-wall" class="hidden bg-white rounded-card p-5 shadow-sm border border-gray-50" aria-labelledby="trip-wall-title">
+                    <div class="flex items-center justify-between gap-3 mb-3">
+                        <div>
+                            <h3 id="trip-wall-title" class="text-base font-medium text-gray-800">去过的地方</h3>
+                            <p class="text-micro text-stone-400 mt-0.5">走过的路，留在这里</p>
+                        </div>
+                        <a href="/pages/trip/" class="shrink-0 text-tiny text-stone-500 hover:text-stone-700">看地图 →</a>
+                    </div>
+                    <div id="trip-wall-track" class="flex gap-3 overflow-x-auto hide-scrollbar snap-x snap-mandatory -mx-1 px-1 pb-1"></div>
+                    <script src="/pages/trip/home-wall.js?v=20261029"></script>
+                </section>
+            </div>
+
+            <!-- 块：V2 · 更多（2. 更多视图 More View）。管：「记录」「小天地」两排方格（格子还没接功能）+ 右上角进设置；
+                 入口：底部「更多」→ switchView('more')；依赖：公共件 P0 图标（data-icon）、:root（rounded-tile） -->
+            <!-- 2. 更多视图 (More View) -->
+            <div id="view-more" class="view-transition space-y-8 bottom-nav-safe view-hidden hidden">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-3xl font-medium text-gray-800">更多</h2>
+                    <button onclick="switchView('settings')" class="p-3 bg-white hover:bg-gray-50 rounded-full shadow-sm border border-gray-100 text-gray-500 transition-colors">
+                        <span id="icon-settings-btn"></span>
+                    </button>
+                </div>
+                
+                <section>
+                    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">记录</h3>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer hover:border-gray-100">
+                            <div data-icon="MessageCircle" data-icon-size="30" class="h-9 flex items-center text-stone-500"></div>
+                            <span class="text-xs text-gray-500 font-medium">碎碎念</span>
+                        </div>
+                        <div class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer hover:border-gray-100">
+                            <div data-icon="Heart" data-icon-size="30" class="h-9 flex items-center text-stone-500"></div>
+                            <span class="text-xs text-gray-500 font-medium">回忆</span>
+                        </div>
+                        <div class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer hover:border-gray-100">
+                            <div data-icon="PenLine" data-icon-size="30" class="h-9 flex items-center text-stone-500"></div>
+                            <span class="text-xs text-gray-500 font-medium">传纸条</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section>
+                    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">小天地</h3>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer hover:border-gray-100">
+                            <div data-icon="CloudRain" data-icon-size="30" class="h-9 flex items-center text-stone-500"></div>
+                            <span class="text-xs text-gray-500 font-medium">听雨</span>
+                        </div>
+                        <div class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer hover:border-gray-100">
+                            <div data-icon="Gamepad" data-icon-size="30" class="h-9 flex items-center text-stone-500"></div>
+                            <span class="text-xs text-gray-500 font-medium">小游戏</span>
+                        </div>
+                        <div class="bg-white aspect-square rounded-tile shadow-sm border border-gray-50 flex flex-col items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer hover:border-gray-100">
+                            <div data-icon="MapPin" data-icon-size="30" class="h-9 flex items-center text-stone-500"></div>
+                            <span class="text-xs text-gray-500 font-medium">定位</span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- 块：V3 · 设置（3. 设置视图 Settings View）。管：网关 key / 模型 / 当前会话；
+                 入口：「更多」右上角齿轮 → switchView('settings')（亮的还是「更多」那格）；依赖：R4 网关（拉模型） -->
+            <!-- 3. 设置视图 (Settings View) -->
+            <div id="view-settings" class="view-transition space-y-6 bottom-nav-safe view-hidden hidden">
+                <div class="flex items-center gap-4">
+                    <button onclick="switchView('more')" class="text-2xl text-gray-400 hover:text-gray-600">←</button>
+                    <h2 class="text-2xl font-medium text-gray-800">系统设置</h2>
+                </div>
+
+                <div class="bg-white rounded-card p-6 shadow-sm border border-gray-50 space-y-4">
+                    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Hermes 网关</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="text-xs text-gray-400 block mb-1 font-medium">网关 Key（可留空）</label>
+                            <input id="input-api-key" type="password" class="w-full bg-gray-50 rounded-xl px-4 py-3 text-sm outline-none border border-gray-100 focus:border-gray-200 focus:bg-white transition-all text-gray-800" placeholder="留空即可，由 nginx 反代注入">
+                            <div class="text-tiny text-stone-400 mt-1">页面只打同源 /api、/v1；key 不写进 HTML，部署时由 nginx 补 Authorization: Bearer。</div>
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-400 block mb-1 font-medium flex justify-between items-center">
+                                <span>默认模型（来自 GET /v1/models）</span>
+                                <button onclick="fetchModelsList()" id="btn-fetch-models" class="text-tiny text-stone-600 hover:text-stone-800 bg-stone-100 hover:bg-stone-200 px-2 py-0.5 rounded transition-colors font-medium">一键拉取模型</button>
+                            </label>
+                            <div class="flex gap-2">
+                                <input id="input-model" type="text" class="flex-1 bg-gray-50 rounded-xl px-4 py-3 text-sm outline-none border border-gray-100 focus:border-gray-200 focus:bg-white transition-all text-gray-800" value="" placeholder="从网关自动获取">
+                                <select id="select-model" onchange="selectModelChanged(this.value)" class="bg-gray-50 border border-gray-100 rounded-xl px-2 text-xs text-stone-600 max-w-[140px] truncate outline-none hidden">
+                                    <option value="">-- 选择模型 --</option>
+                                </select>
+                            </div>
+                            <div id="model-display" class="text-xs text-stone-600 mt-1">当前模型：（未选择）</div>
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-400 block mb-1 font-medium">网关会话</label>
+                            <div id="gateway-session-display" class="text-xs text-stone-500 break-all">初始化中…</div>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="saveSettings()" class="w-full bg-stone-800 hover:bg-stone-700 text-white py-4 rounded-2xl font-medium shadow-md active:scale-95 transition-all">
+                    保存并应用
+                </button>
+            </div>
+
+            <!-- 块：V5 · 日记本。管：翻页日记本 —— 第 0 页是月历（纪念日 / 随笔 / 经期三种标记，
+                 点一天弹小菜单：记一条纪念日 / 写一句随笔 / 翻到这天的日记），往后一页一封日记（小屋 cabin.json 里我写的，新的在前，只读）；
+                 日历底下是用户来信（最近 4 封 +「看全部」）。
+                 数据：GET /home/calendar、GET /home/diary；写：POST /home/calendar/anniv | essay（带 X-App-Home: 1）。经期只读。
+                 入口：底部「日记」/ 主页「日记」大入口 → switchView('diary')；依赖：脚本块 V5、V1 的 homeTodayKey、:root -->
+            <!-- 整页铺满（fixed 全屏、z-40 压在外壳上、底部导航 z-50 浮在纸上）；顶上那行「日记 · 第 N 封」拿掉了，
+                 页码只在底下那行一处（只数信，日历那页不算一封）。 -->
+            <!-- 顶栏标题切换：顶上两个字写「你在哪儿」—— 日记页写「日记」，日历页写「日历」；点一下换到另一边
+                 （日记 → 日历；日历 → 最新那一封）。底下页码点开能选一封跳过去（日历页没有）。 -->
+            <div id="view-diary" class="diary-view view-transition view-hidden hidden fixed inset-0 z-40 flex flex-col">
+                <div class="diary-title-row shrink-0 flex items-center pt-1">
+                    <button type="button" id="diary-title" onclick="diaryToggleCal()" class="h-11 px-3 flex items-center rounded-full text-lg font-medium text-stone-800 active:bg-stone-100"><span id="diary-title-text" class="border-b border-dashed border-stone-300 leading-snug">日历</span></button>
+                </div>
+                <div id="diary-book" class="diary-book" data-diary="book">
+                    <!-- 第 0 页：日历（一直在；后面的日记页由脚本接在它后面） -->
+                    <section class="diary-page" data-diary-page="0" id="diary-page-cal">
+                        <div class="diary-face pt-1 pb-2">
+                            <div class="flex items-center justify-between px-1">
+                                <button type="button" id="cal-prev" onclick="calMonth(-1)" aria-label="上个月" class="w-10 h-10 flex items-center justify-center rounded-full text-stone-500 active:bg-stone-100 text-xl">‹</button>
+                                <div class="flex flex-col items-center">
+                                    <div id="cal-title" class="text-lg font-medium text-gray-800">&nbsp;</div>
+                                    <button type="button" id="cal-today" onclick="calGoToday()" class="text-tiny text-stone-400 hidden">回到今天</button>
+                                </div>
+                                <button type="button" id="cal-next" onclick="calMonth(1)" aria-label="下个月" class="w-10 h-10 flex items-center justify-center rounded-full text-stone-500 active:bg-stone-100 text-xl">›</button>
+                            </div>
+                            <div class="grid grid-cols-7 gap-0.5 mt-1 text-center text-tiny text-stone-400">
+                                <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                            </div>
+                            <div id="cal-grid" class="grid grid-cols-7 gap-0.5 mt-1"></div>
+                            <div class="flex items-center justify-center gap-4 mt-2 text-tiny text-stone-500">
+                                <span class="flex items-center gap-1"><span class="text-amber-500">★</span>纪念日</span>
+                                <span class="flex items-center gap-1"><span class="inline-block w-1 h-1 rounded-full bg-stone-500"></span>随笔</span>
+                                <span class="flex items-center gap-1"><span class="inline-block w-3 h-1 rounded-full bg-rose-300"></span>经期</span>
+                            </div>
+                            <div id="cal-status" class="text-tiny text-stone-400 text-center mt-1 min-h-[14px]"></div>
+                            <!-- 用户来信列表（只读展示）：
+                                 只列最近 4 封（暖底，跟白纸上我写的分开），「看全部」弹出来一封封读。锁着的只写「她锁了一条」。 -->
+                            <!-- 历史来信展示区已隐藏：
+                                 现在改用我们自己的留言板，这套来信区就废了。
+                                 先隐藏，不删代码——js 里还有引用它的地方，删了会报错。 -->
+                            <div id="diary-letters" data-diary="letters" class="mt-3 px-1 hidden">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <div class="text-sm font-medium text-stone-700 flex items-center gap-1.5"><span data-icon="Mail" data-icon-size="15" class="text-stone-400"></span>用户来信<span id="diary-letters-count" class="text-xs font-normal text-stone-400"></span></div>
+                                    <button type="button" id="diary-letters-all" onclick="diaryLettersOpen()" aria-haspopup="dialog" class="hidden h-9 px-3 text-xs text-stone-500 rounded-full border border-stone-200 active:bg-stone-100">看全部</button>
+                                </div>
+                                <ul id="diary-letters-list" class="space-y-1.5"><li class="text-xs text-stone-400">取的路上…</li></ul>
+                            </div>
+                            <div class="mt-auto flex justify-end">
+                                <button type="button" id="cal-to-diary" onclick="diaryFlip(1)" class="text-xs text-stone-500 px-3 h-10 flex items-center gap-1 rounded-full active:bg-stone-100">往后翻是日记 ›</button>
+                            </div>
+
+                            <!-- 点一天弹出来的小菜单（位置由脚本挨着那一格放） -->
+                            <div id="cal-menu" role="dialog" class="hidden absolute left-2 right-2 z-10 bg-white rounded-2xl shadow-xl border border-stone-100 p-4">
+                                <div class="flex items-center justify-between">
+                                    <div id="cal-menu-title" class="text-sm font-medium text-gray-800"></div>
+                                    <button type="button" onclick="calCloseMenu()" aria-label="关上" class="w-8 h-8 -mr-2 flex items-center justify-center text-stone-400 text-lg">×</button>
+                                </div>
+                                <ul id="cal-menu-items" class="mt-1 space-y-1 text-xs text-stone-600 max-h-28 overflow-y-auto"></ul>
+                                <!-- 点上面那条纪念日 → 这儿出「改 / 删」；删要再点一次「删掉」才真删 -->
+                                <div id="cal-anniv-edit" class="hidden mt-2 rounded-xl border border-stone-100 bg-stone-50 px-3 py-2">
+                                    <div id="cal-anniv-ask" class="text-xs text-stone-600 break-words"></div>
+                                    <div class="mt-2 flex gap-2">
+                                        <button type="button" id="cal-anniv-a" onclick="calAnnivA()" class="flex-1 h-10 rounded-lg border text-sm active:scale-95 transition-transform"></button>
+                                        <button type="button" id="cal-anniv-b" onclick="calAnnivB()" class="flex-1 h-10 rounded-lg border text-sm active:scale-95 transition-transform"></button>
+                                    </div>
+                                    <div id="cal-anniv-status" class="text-tiny text-stone-400 mt-1 empty:hidden"></div>
+                                </div>
+                                <div id="cal-menu-actions" class="mt-3 grid grid-cols-2 gap-2">
+                                    <button type="button" data-cal-action="anniv" onclick="calStartForm('anniv')" class="h-10 rounded-xl bg-stone-50 border border-stone-100 text-sm text-stone-700 active:scale-95 transition-transform">记一条纪念日</button>
+                                    <button type="button" data-cal-action="essay" onclick="calStartForm('essay')" class="h-10 rounded-xl bg-stone-50 border border-stone-100 text-sm text-stone-700 active:scale-95 transition-transform">写一句随笔</button>
+                                    <button type="button" data-cal-action="diary" onclick="calOpenDiaryOfDay()" class="hidden col-span-2 h-10 rounded-xl bg-stone-800 text-sm text-white active:scale-95 transition-transform"></button>
+                                </div>
+                                <form id="cal-form" class="hidden mt-3" onsubmit="event.preventDefault(); calSave();">
+                                    <input id="cal-input" type="text" autocomplete="off" enterkeyhint="done" class="w-full h-11 bg-gray-50 rounded-xl px-3 text-sm outline-none border border-gray-100 focus:border-gray-200 focus:bg-white text-gray-800">
+                                    <div id="cal-repeat" class="hidden mt-2 flex gap-2 text-xs">
+                                        <button type="button" data-cal-repeat="1" onclick="calSetRepeat(true)" class="flex-1 h-9 rounded-lg border">每年这天</button>
+                                        <button type="button" data-cal-repeat="0" onclick="calSetRepeat(false)" class="flex-1 h-9 rounded-lg border">只这一次</button>
+                                    </div>
+                                    <div class="mt-2 flex items-center gap-2">
+                                        <span id="cal-form-status" class="flex-1 text-tiny text-stone-400"></span>
+                                        <button type="button" onclick="calCancelForm()" class="h-9 px-3 text-xs text-stone-500">取消</button>
+                                        <button type="submit" id="cal-save" class="h-9 px-4 rounded-lg bg-stone-800 text-white text-xs">存</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                        <div class="diary-back"></div>
+                        <div class="diary-shade"></div>
+                    </section>
+                </div>
+                <div class="diary-pager-row shrink-0 flex items-center justify-between pt-1 px-3">
+                    <button type="button" id="diary-prev" onclick="diaryFlip(-1)" class="h-10 px-3 text-xs text-stone-500 rounded-full active:bg-stone-100 disabled:text-gray-300">‹ 往回翻</button>
+                    <button type="button" id="diary-pager" onclick="diaryJumpOpen()" aria-haspopup="dialog" class="diary-pager h-10 px-3 text-xs text-stone-500 rounded-full active:bg-stone-100"></button>
+                    <button type="button" id="diary-next" onclick="diaryFlip(1)" class="h-10 px-3 text-xs text-stone-500 rounded-full active:bg-stone-100 disabled:text-gray-300">往后翻 ›</button>
+                </div>
+
+                <!-- 选页：点页码弹出来，一封一封列（日期 + 正文开头几个字，新的在上），点哪封翻到哪封；列表自己滚 -->
+                <div id="diary-jump" class="hidden absolute inset-0 z-10" role="dialog" aria-label="选一封">
+                    <div class="diary-jump-mask absolute inset-0" onclick="diaryJumpClose()"></div>
+                    <div class="diary-jump-sheet absolute left-3 right-3 flex flex-col bg-white rounded-2xl shadow-xl border border-stone-100">
+                        <div class="shrink-0 flex items-center justify-between pl-4 pr-1 h-12 border-b border-stone-100">
+                            <div id="diary-jump-title" class="text-sm font-medium text-stone-700">选一封</div>
+                            <button type="button" onclick="diaryJumpClose()" aria-label="收起" class="w-10 h-10 flex items-center justify-center text-stone-400 text-lg">×</button>
+                        </div>
+                        <ul id="diary-jump-list" class="diary-jump-list flex-1 min-h-0 py-1"></ul>
+                    </div>
+                </div>
+
+                <!-- 用户来信 · 看全部：一封一封全文（新的在上），自己滚；点日历页上哪一封就停在哪一封 -->
+                <div id="diary-letters-sheet" class="hidden absolute inset-0 z-10" role="dialog" aria-label="用户来信">
+                    <div class="diary-jump-mask absolute inset-0" onclick="diaryLettersClose()"></div>
+                    <div class="diary-jump-sheet absolute left-3 right-3 flex flex-col bg-white rounded-2xl shadow-xl border border-stone-100">
+                        <div class="shrink-0 flex items-center justify-between pl-4 pr-1 h-12 border-b border-stone-100">
+                            <div id="diary-letters-title" class="text-sm font-medium text-stone-700">用户来信</div>
+                            <button type="button" onclick="diaryLettersClose()" aria-label="收起" class="w-10 h-10 flex items-center justify-center text-stone-400 text-lg">×</button>
+                        </div>
+                        <div id="diary-letters-full" class="diary-jump-list flex-1 min-h-0 p-3 space-y-3"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 块：V6 · 状态页。管：此刻 / 内在张力，上下排，跟着页面滚。
+                 2026-10-18 晚（她：小屋跟日记重复）：「小屋」那块搬去日记页（V5 #diary-letters）；内在张力从一行行数字换成 24 小时温度带。
+                 数据：同源 GET /home/xinchao 一次拿两块（后端服务请求本地状态接口 18110 /v1/now）；页面不直打 18110。
+                 哪块 ok:false → 那块自己写「取不到」，别的块照常画。
+                 入口：底部「状态」/ 主页「状态」大入口 → switchView('xinchao')；依赖：脚本块 V6、公共件 P0 图标、:root。 -->
+            <div id="view-xinchao" class="view-transition space-y-5 bottom-nav-safe view-hidden hidden">
+                <div class="flex items-end justify-between px-1">
+                    <h2 class="text-3xl font-medium text-gray-800">状态</h2>
+                    <button type="button" id="xc-reload" onclick="xcLoad(true)" class="text-xs text-stone-400 flex items-center gap-1 py-2 active:text-stone-600">
+                        <span data-icon="History" data-icon-size="14"></span><span id="xc-status">取的路上…</span>
+                    </button>
+                </div>
+
+                <!-- ① 此刻 -->
+                <section id="xinchao-now" data-xinchao="now" class="bg-white rounded-card p-6 shadow-sm border border-gray-50">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-medium text-gray-800 flex items-center gap-2"><span data-icon="Xinchao" data-icon-size="18" class="text-stone-400"></span>此刻</h3>
+                        <span id="xc-now-time" class="text-xs text-stone-400"></span>
+                    </div>
+                    <div id="xc-now-body" class="space-y-4 text-sm text-stone-600"><p class="text-stone-400">取的路上…</p></div>
+                </section>
+
+                <!-- ② 内在张力 -->
+                <section id="xinchao-tension" data-xinchao="tension" class="bg-white rounded-card p-6 shadow-sm border border-gray-50">
+                    <h3 class="text-lg font-medium text-gray-800 flex items-center gap-2 mb-4"><span data-icon="Sliders" data-icon-size="18" class="text-stone-400"></span>内在张力</h3>
+                    <div id="xc-tension-body" class="space-y-5 text-sm text-stone-600"><p class="text-stone-400">取的路上…</p></div>
+                </section>
+            </div>
+        </main>
+
+        <!-- 块：V4 · 待办（文件夹）。入口：底部「待办」→ switchView('todo')；依赖：后端 /files/（只读）、脚本块 V4 -->
+        <!-- 4. 文件夹视图（第十轮：「待办」那格点亮接的是它）。跟对话视图一样铺满一屏。
+             内容**全是只读**的，数据只从同源 /files/ 那两个口来（见脚本末尾 files* 那一段）。
+             桌面 / 平板两栏；手机上由 CSS 切成「列表 → 正文 → 返回」两层。 -->
+        <div id="view-todo" class="view-transition view-hidden hidden fixed inset-0 z-[90] bg-page flex flex-col">
+            <header class="h-14 shrink-0 flex items-center gap-3 px-4 border-b border-gray-100 bg-white/70 backdrop-blur-md">
+                <button onclick="switchView('home')" title="返回" class="text-gray-400 hover:text-gray-600 text-xl leading-none px-1">←</button>
+                <span class="font-medium text-gray-800 text-sm">文件夹</span>
+                <span class="ml-auto text-tiny text-stone-400">只读</span>
+            </header>
+            <div class="flex-1 min-h-0 flex">
+                <!-- 左：目录树（手机上的第一层） -->
+                <div id="files-list-pane" class="files-list-pane min-h-0 flex-1 overflow-y-auto md:w-72 md:flex-none md:border-r md:border-stone-100 px-2 py-3">
+                    <div id="files-tree" class="text-tree leading-5 text-stone-700"></div>
+                </div>
+                <!-- 右：正文（手机上的第二层） -->
+                <div id="files-detail-pane" class="files-detail-pane min-h-0 flex-1 flex-col bg-white/40">
+                    <div class="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-stone-100">
+                        <button onclick="filesBackToList()" title="返回列表" class="files-back items-center text-gray-400 hover:text-gray-600 text-lg leading-none px-1">←</button>
+                        <span id="files-detail-title" class="flex-1 min-w-0 text-xs text-stone-500 truncate">文件</span>
+                    </div>
+                    <div id="files-detail" class="flex-1 min-h-0 overflow-y-auto px-4 py-3 text-stone-700">
+                        <div class="text-xs text-stone-400 leading-relaxed">左边挑一个文件，这儿看正文。<br>（只读：这儿改不了任何东西）</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ╔══ 块：R · 主房间（对话）══════════════════════════════════════════════════════════
+             ║ 管：主对话视图的全部界面。逻辑在脚本 R1–R12。
+             ║ 房间外壳三段：顶栏 [data-ui="room-header"] / 消息列表 [data-ui="room-list"] / 输入区 [data-ui="room-composer"]。
+             ║ 入口：底部中间那颗对话按钮 → toggleChat(true)；顶栏 ✕ → toggleChat(false)。
+             ║ 依赖：公共件 P0 图标、P1 长相（气泡 / 头像）、P2–P5。
+             ╚══════════════════════════════════════════════════════════════════════════════ -->
+        <!-- 5. 弹出式聊天视图 (Chat View) -->
+        <div id="view-chat" class="fixed inset-0 bg-page z-[100] flex flex-col transition-transform duration-300 transform translate-y-full">
+            <!-- 右上角 ⋮ 菜单（第六轮第 0 条）：header 上有 backdrop-blur-md，它给 header
+                 自建了一个层叠上下文，菜单的 z-[120] 就被关在这层上下文里；溢出 header 的那截
+                 会被后面的消息区盖住（#chat-scroll-inner 是 position:relative，且排在 header 之后），
+                 于是第 2、3 项点不动。给 header 一个正的 z-index，把「header + 它里面的下拉」
+                 整体抬到消息区之上即可；菜单自己的 z-[120] 仍然管它相对 header 其它内容的前后。 -->
+            <!-- 房间外壳 · 顶栏：关闭 / 屋名 / 搜消息 / ⋮ 菜单 -->
+            <header data-ui="room-header" class="h-16 flex items-center justify-between px-6 border-b border-gray-100 bg-white/50 backdrop-blur-md select-none relative z-30">
+                <button onclick="toggleChat(false)" class="text-gray-400 hover:text-gray-600 text-lg">✕</button>
+                <div class="flex flex-col items-center">
+                    <span id="chat-session-title" class="font-medium text-gray-800 text-sm">AI 助手</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <!-- 搜消息（任务 7） -->
+                    <button onclick="toggleSearch()" title="搜消息" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-stone-500 transition-colors">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+                    </button>
+                    <div class="relative">
+                        <button onclick="toggleTopMenu(event)" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-stone-500 transition-colors">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                        </button>
+                        <!-- 下拉菜单 -->
+                        <div id="top-dropdown-menu" class="hidden absolute right-0 mt-2 w-40 bg-white border border-stone-100 rounded-2xl shadow-xl py-1.5 z-[120] text-xs text-stone-700">
+                            <button onclick="openMenuModal('persona')" class="w-full px-4 py-2 text-left hover:bg-stone-50 flex items-center gap-2">
+                                <span data-icon="User" data-icon-size="14"></span> <span>人格与提示词</span>
+                            </button>
+                            <button onclick="openMenuModal('history')" class="w-full px-4 py-2 text-left hover:bg-stone-50 flex items-center gap-2">
+                                <span data-icon="History" data-icon-size="14"></span> <span>历史与会话</span>
+                            </button>
+                            <!-- 指令小窗（任务 B，pages/approval.js）：指令和回话只在小窗里，不进主对话 -->
+                            <button onclick="openCmdWindow()" class="w-full px-4 py-2 text-left hover:bg-stone-50 flex items-center gap-2">
+                                <span class="w-3.5 text-center font-mono text-stone-500">/</span> <span>发指令</span>
+                            </button>
+                            <div class="border-t border-stone-100 my-1"></div>
+                            <button onclick="resetChatTree(); closeTopMenu();" class="w-full px-4 py-2 text-left hover:bg-stone-50 text-red-500 flex items-center gap-2">
+                                <span data-icon="Eraser" data-icon-size="14"></span> <span>重置当前会话</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- 搜索条（任务 7）：先搜屏幕上这批，不够再「搜整个会话」把历史全拉回来搜 -->
+            <div id="chat-search" class="hidden border-b border-gray-100 bg-white/85 backdrop-blur-md">
+                <div class="flex items-center gap-2 px-4 py-2">
+                    <input id="chat-search-input" type="text" placeholder="搜这条会话里的消息…"
+                        class="flex-1 min-w-0 bg-gray-50 rounded-xl px-3 py-1.5 text-xs outline-none border border-gray-100 focus:border-gray-300 text-gray-800"
+                        oninput="onSearchInput()" onkeydown="onSearchKeydown(event)">
+                    <button id="chat-search-whole" onclick="searchWholeSession()"
+                        class="shrink-0 px-2 py-1.5 bg-stone-100 hover:bg-stone-200 text-tiny text-stone-600 rounded-lg font-medium transition-colors">搜整个会话</button>
+                    <button onclick="closeSearch()" class="shrink-0 w-7 h-7 rounded-full hover:bg-stone-100 text-stone-400 text-xs">✕</button>
+                </div>
+                <div id="chat-search-summary" class="hidden px-4 pb-1.5 text-tiny text-stone-400"></div>
+                <!-- 搜的范围到底是多少：只说「网关上这条会话能读到的」这一段/全部。
+                     网关没给的行前端判不出来，所以这里不猜有没有被压缩过（见 renderSearchSummary） -->
+                <div id="chat-search-scope" class="hidden px-4 pb-1.5 text-tiny text-stone-400"></div>
+                <!-- 第九轮第四条：本地留底（IndexedDB，只给搜索用）查到多少 —— 包括那句
+                     「更早的消息可能没存到」。留底没了 / 没建起来 / 正在丢最早的，都在这一行说。 -->
+                <div id="chat-search-archive" class="hidden px-4 pb-1.5 text-tiny text-stone-400"></div>
+                <div id="chat-search-results" class="hidden max-h-52 overflow-y-auto hide-scrollbar px-2 pb-2 space-y-1"></div>
+            </div>
+            
+            <!-- 消息区域 -->
+            <!-- 历史加载状态：拉更早的消息 / 拉不动了 / 出错了，都在这儿说一句。
+                 浮在消息区顶上（absolute，top 由 placeHistoryStatus 对齐到消息区上沿），不占位：
+                 往上翻一页 50 行、这行字每页出来一次又收起来，占位的话整列消息每次都上下跳一下（2026-10-21）。 -->
+            <div id="chat-history-status" class="hidden absolute left-0 right-0 z-10 px-6 py-1.5 text-tiny text-stone-400 bg-white/70 border-b border-gray-50"></div>
+            <!-- 消息区：虚拟滚动（任务 6）。
+                 里面那层 #chat-scroll-inner 撑出总高度，真正画出来的几十条绝对定位在上面；
+                 上下留白和条间距都算进偏移量里，所以这里的 p-6 / space-y-6 撤了。 -->
+            <!-- 房间外壳 · 消息列表（脚本 R7 往 #chat-scroll-inner 里画） -->
+            <div id="chat-messages" data-ui="room-list" class="flex-1 overflow-y-auto px-6 hide-scrollbar">
+                <!-- 点了一条「网关上不存在」的旧会话（第五轮做 1）：在消息区里画张卡片把话说清楚，
+                     别只在消息区上面留一行 10 号灰字——那样看着就是「点了没反应」。
+                     卡片露脸时把下面那层消息列表收起来（hideMissingSessionNotice 放回来）。 -->
+                <div id="chat-missing-session" class="hidden pt-6">
+                    <div class="bg-white border border-amber-200 rounded-2xl p-5 shadow-sm space-y-3">
+                        <div class="text-sm font-semibold text-stone-800">这条会话在网关上不存在</div>
+                        <div id="chat-missing-session-detail" class="text-xs text-stone-500 leading-relaxed"></div>
+                        <div class="flex items-center gap-2 pt-1">
+                            <button id="chat-missing-session-delete" onclick="deleteMissingSessionFromList()"
+                                class="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs rounded-xl font-medium transition-colors">从列表里删掉</button>
+                            <button id="chat-missing-session-close" onclick="closeMissingSessionNotice()"
+                                class="px-3 py-1.5 text-stone-500 hover:text-stone-700 text-xs rounded-xl transition-colors">关掉</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="chat-scroll-inner" style="position: relative;"></div>
+            </div>
+
+            <!-- 块：R9 的界面 · 表情包面板 / ＋菜单（脚本 R9、R12） -->
+            <!-- 5. 表情包库面板 (Sticker Panel) -->
+            <div id="sticker-panel" class="sticker-panel border-t border-stone-100 bg-white p-4 space-y-3 hidden flex flex-col z-[110]">
+                <div class="flex justify-between items-center select-none">
+                    <span class="text-xs font-bold text-stone-500">自定义表情包库 (AI与你共用)</span>
+                    <button onclick="toggleStickerPanel(false)" class="text-stone-400 hover:text-stone-600 text-xs">收起</button>
+                </div>
+                <!-- 第十二轮第 3 条：格子多了两个角按钮（改名 / 删除），这儿写一句，别让她猜。
+                     两个按钮都**常驻**、不靠 hover——手机上 hover 根本摸不到。 -->
+                <div class="text-tiny text-stone-400 leading-relaxed select-none">
+                    点表情包＝带着图发出去 · 每格下面 ✎ 改名、✕ 删除（删之前会问一句）
+                </div>
+                <!-- 表情柜连不上服务端时在这儿说一句（平时藏着） -->
+                <div id="sticker-status" class="hidden text-tiny text-rose-500 leading-relaxed select-none"></div>
+                
+                <!-- 表情包网格 -->
+                <div id="sticker-grid" class="grid grid-cols-4 gap-3 max-h-36 overflow-y-auto hide-scrollbar py-1">
+                    <!-- 动态填充表情包 -->
+                </div>
+
+                <!-- 上传新表情包 -->
+                <div class="flex gap-2 items-center bg-stone-50 p-2 rounded-xl border border-stone-100">
+                    <input type="file" id="sticker-file-input" accept="image/*" class="hidden" onchange="handleStickerUpload(event)">
+                    <button onclick="document.getElementById('sticker-file-input').click()" class="px-3 py-1.5 bg-white border border-stone-200 hover:bg-stone-100 rounded-lg text-xs text-stone-600 font-medium transition-colors flex-shrink-0">
+                        添加图片
+                    </button>
+                    <input type="text" id="sticker-name-input" class="flex-1 bg-transparent px-2 py-1 outline-none text-xs text-stone-700" placeholder="给表情包命名...">
+                </div>
+            </div>
+
+            <!-- 6. "+" 展开功能菜单 (Plus Menu) -->
+            <div id="plus-menu" class="relative bg-white border-t border-stone-100 p-4 grid grid-cols-5 gap-2 hidden z-[110] select-none animate-fade-in">
+                <!-- 游戏子菜单：从 GAME_LIST 生成；加下一个游戏只改脚本里的数组。 -->
+                <div id="game-menu" role="menu" aria-label="可玩的游戏" class="hidden absolute left-3 right-3 bottom-full mb-2 z-[120] overflow-hidden rounded-2xl border border-stone-100 bg-white shadow-xl">
+                    <div class="px-4 pt-3 pb-1 text-tiny font-medium text-stone-400">小游戏</div>
+                    <div id="game-menu-list" class="max-h-[55vh] overflow-y-auto hide-scrollbar p-1.5"></div>
+                </div>
+
+                <!-- 发送图片按钮 -->
+                <div onclick="triggerPlusAction('image')" class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform">
+                    <div class="w-12 h-12 bg-stone-50 hover:bg-stone-100 border border-stone-200/60 rounded-2xl flex items-center justify-center text-xl shadow-sm"><span data-icon="Image" data-icon-size="22" class="text-stone-600"></span></div>
+                    <span class="text-tiny text-stone-500 font-medium">发送图片</span>
+                    <!-- 第九轮第 1 条：图片不再降级成一行占位符——跟输入框里的字放进同一条消息
+                         （原生 vision，content 数组），见 handlePickedAttachment。
+                         第十一轮：可以一次选多张（multiple），顺序按选中的顺序拼进同一个数组。 -->
+                    <input type="file" id="plus-image-input" accept="image/*" multiple class="hidden" onchange="handlePickedAttachment(event, 'image')">
+                </div>
+
+                <!-- 发送文件按钮 -->
+                <div onclick="triggerPlusAction('file')" class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform">
+                    <div class="w-12 h-12 bg-stone-50 hover:bg-stone-100 border border-stone-200/60 rounded-2xl flex items-center justify-center text-xl shadow-sm"><span data-icon="Folder" data-icon-size="22" class="text-stone-600"></span></div>
+                    <span class="text-tiny text-stone-500 font-medium">发送文件</span>
+                    <!-- 第九轮第 2 条：文件不再读成正文塞进 prompt（几十 MB 的 PDF 读成正文既是假的也读不动），
+                         改成 POST/PUT 到 nginx 上传口落盘，消息里加一行 `[发送了文件: <路径>]`（统一文件路径占位格式）。
+                         accept 放开到压缩包一类，不然「传个压缩包」这条从选文件那一步就选不出来。 -->
+                    <input type="file" id="plus-file-input" class="hidden" onchange="handlePickedAttachment(event, 'file')">
+                </div>
+
+                <!-- 打开表情包库 -->
+                <div onclick="toggleStickerPanel(true)" class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform">
+                    <div class="w-12 h-12 bg-stone-50 hover:bg-stone-100 border border-stone-200/60 rounded-2xl flex items-center justify-center text-xl shadow-sm"><span data-icon="Smile" data-icon-size="22" class="text-stone-600"></span></div>
+                    <span class="text-tiny text-stone-500 font-medium">表情包库</span>
+                </div>
+
+                <!-- 玩游戏：打开上方的小游戏子菜单 -->
+                <div onclick="toggleGameMenu(event)" data-game-menu-trigger class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform">
+                    <div class="w-12 h-12 bg-stone-50 hover:bg-stone-100 border border-stone-200/60 rounded-2xl flex items-center justify-center text-xl shadow-sm"><span data-icon="Gamepad" data-icon-size="22" class="text-stone-600"></span></div>
+                    <span class="text-tiny text-stone-500 font-medium">玩游戏</span>
+                </div>
+
+                <!-- 小剧场：故事目录 + 当前主对话；弹窗见 pages/theater/theater.js。 -->
+                <div onclick="window.Theater && window.Theater.open()" class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform">
+                    <div class="w-12 h-12 bg-stone-50 hover:bg-stone-100 border border-stone-200/60 rounded-2xl flex items-center justify-center text-xl shadow-sm"><span data-icon="PenLine" data-icon-size="22" class="text-stone-600"></span></div>
+                    <span class="text-tiny text-stone-500 font-medium">小剧场</span>
+                </div>
+            </div>
+
+            <!-- 块：R3 的界面 · 右上角两个弹窗（人格与提示词 / 历史与会话） -->
+            <!-- 7. 右上角菜单弹窗 (Modals) -->
+            <!-- 背景遮罩 -->
+            <div id="menu-modal-backdrop" class="hidden fixed inset-0 bg-stone-900/40 backdrop-blur-sm z-[130] transition-opacity duration-300 flex items-center justify-center p-4" onclick="closeMenuModal()">
+                <!-- 人格设置 Modal -->
+                <div id="modal-persona" class="hidden bg-page w-full max-w-sm rounded-modal shadow-2xl border border-white/20 p-6 flex flex-col space-y-4 transform transition-all duration-300 scale-95 opacity-0 max-h-[560px] overflow-y-auto hide-scrollbar" onclick="event.stopPropagation()">
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center gap-2">
+                            <span data-icon="User" data-icon-size="20" class="h-7 inline-flex items-center text-stone-600"></span>
+                            <span class="font-bold text-stone-800 text-sm">人格与参数设置</span>
+                        </div>
+                        <button onclick="closeMenuModal()" class="text-stone-400 hover:text-stone-600 text-sm">✕</button>
+                    </div>
+
+                    <!-- 任务 8：这个弹窗里只有「模型选择」是活的，其余发给网关也不生效。
+                         标灰 + 写清楚，别让人以为填了有用。 -->
+                    <div class="text-tiny leading-relaxed text-amber-800 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
+                        <span data-icon="Alert" data-icon-size="12" class="inline-block align-[-1px]"></span> 除「模型选择」外，其余项均已归 Hermes 网关管理，前端改动不会生效，<b>暂不可用（由网关控制）</b>。
+                    </div>
+
+                    <!-- Tab 切换 -->
+                    <div class="flex border-b border-stone-200 text-xs font-semibold select-none">
+                        <button id="tab-btn-prompt" onclick="switchPersonaTab('prompt')" class="flex-1 pb-2 border-b-2 border-stone-800 text-stone-800 text-center transition-all"><span data-icon="User" data-icon-size="12" class="inline-block align-[-1px]"></span> 提示词设定<span class="ml-1 text-micro font-normal text-stone-400">（暂不可用）</span></button>
+                        <button id="tab-btn-params" onclick="switchPersonaTab('params')" class="flex-1 pb-2 border-b-2 border-transparent text-stone-400 hover:text-stone-600 text-center transition-all"><span data-icon="Sliders" data-icon-size="12" class="inline-block align-[-1px]"></span> 生成参数<span class="ml-1 text-micro font-normal text-stone-400">（模型可用）</span></button>
+                    </div>
+
+                    <!-- 模块一：提示词设定 -->
+                    <div id="persona-tab-prompt" class="space-y-4">
+                        <p class="text-mini text-stone-500 leading-relaxed">
+                            <span data-icon="Alert" data-icon-size="12" class="inline-block align-[-1px]"></span> <b>暂不可用（由网关控制）</b>：人设与系统提示由 Hermes 网关统一管理，前端不再发送这段文字。
+                            这里只作草稿本保留，改了不会生效。
+                        </p>
+                        
+                        <!-- 快捷预设 -->
+                        <div class="space-y-1.5 opacity-60">
+                            <span class="text-micro text-stone-400 font-bold uppercase tracking-wider">角色提示词</span>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button onclick="applyPersonaPreset('default')" disabled class="px-2 py-1 bg-stone-50 border border-stone-200/60 rounded-lg text-tiny text-stone-400 font-medium cursor-not-allowed">默认助手 (沉静陪伴)</button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col space-y-1">
+                            <label for="system-prompt-input" class="text-micro text-stone-400 font-bold uppercase tracking-wider">系统提示词 (System Prompt)</label>
+                            <textarea id="system-prompt-input" disabled class="w-full text-xs text-stone-400 bg-stone-50 border border-stone-200/60 rounded-2xl p-3 outline-none resize-none h-36 cursor-not-allowed" placeholder="暂不可用（由网关控制）"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- 模块二：生成参数与模型选择 -->
+                    <div id="persona-tab-params" class="space-y-4 hidden pb-2">
+                        <!-- 模型选择 -->
+                        <div class="space-y-1.5">
+                            <label class="text-micro text-stone-400 font-bold uppercase tracking-wider flex justify-between items-center">
+                                <span>当前模型选择 <span class="text-emerald-600">（可用）</span></span>
+                                <button onclick="fetchModelsList()" id="btn-fetch-models-persona" class="text-micro text-stone-600 hover:text-stone-800 bg-stone-100 hover:bg-stone-200 px-1.5 py-0.5 rounded transition-colors font-medium">一键拉取</button>
+                            </label>
+                            <div class="flex gap-2">
+                                <input id="persona-input-model" type="text" oninput="syncPersonaModelToConfig(this.value)" class="flex-1 bg-white rounded-xl px-3 py-2 text-xs outline-none border border-stone-200/60 focus:border-stone-400 transition-all text-stone-800" placeholder="从网关自动获取">
+                                <select id="persona-select-model" onchange="syncPersonaModelSelectToConfig(this.value)" class="bg-white border border-stone-200/60 rounded-xl px-2 text-tiny text-stone-600 max-w-[120px] truncate outline-none hidden">
+                                    <option value="">-- 选择模型 --</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- 温度 & Top P：前端 body 只带 input + model，这两个发不出去 -->
+                        <div class="grid grid-cols-2 gap-3 opacity-60">
+                            <div class="space-y-1">
+                                <div class="flex justify-between items-center text-micro text-stone-400 font-bold uppercase tracking-wider">
+                                    <span>温度 (Temp)</span>
+                                    <span id="val-temp" class="text-stone-400 font-semibold">0.7</span>
+                                </div>
+                                <input type="range" id="input-temp" min="0" max="2" step="0.1" value="0.7" disabled class="w-full h-1 bg-stone-200 rounded-lg appearance-none cursor-not-allowed accent-stone-400">
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex justify-between items-center text-micro text-stone-400 font-bold uppercase tracking-wider">
+                                    <span>Top P</span>
+                                    <span id="val-topp" class="text-stone-400 font-semibold">0.9</span>
+                                </div>
+                                <input type="range" id="input-topp" min="0" max="1" step="0.05" value="0.9" disabled class="w-full h-1 bg-stone-200 rounded-lg appearance-none cursor-not-allowed accent-stone-400">
+                            </div>
+                        </div>
+                        <p class="text-micro text-stone-400 leading-relaxed">温度 / Top P：暂不可用（由网关控制）</p>
+
+                        <!-- 上下文消息数 & 总结方式选择 -->
+                        <div class="space-y-2 border-t border-stone-100 pt-2.5 opacity-60">
+                            <div class="flex items-center justify-between">
+                                <label for="input-msg-threshold" class="text-micro text-stone-400 font-bold uppercase tracking-wider">自动总结阈值 (消息数)</label>
+                                <input type="number" id="input-msg-threshold" min="0" max="100" disabled class="w-16 bg-stone-50 border border-stone-200/60 rounded-lg px-2 py-1 text-xs text-right text-stone-400 outline-none cursor-not-allowed" placeholder="0 (关闭)">
+                            </div>
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="text-tiny text-stone-400 font-medium">自动总结方式</span>
+                                <select id="select-summary-type" disabled class="bg-stone-50 border border-stone-200/60 rounded-lg px-2 py-1 text-tiny text-stone-400 outline-none cursor-not-allowed">
+                                    <option value="new_session">总结并新建窗口</option>
+                                    <option value="current_session">总结并重置当前窗</option>
+                                </select>
+                            </div>
+                        </div>
+                        <p class="text-micro text-stone-400 leading-relaxed">自动总结：暂不可用（由网关控制）——压缩归网关负责，前端不再触发总结。</p>
+
+                        <!-- 最大输出 Token & 思考预算 -->
+                        <div class="grid grid-cols-2 gap-3 border-t border-stone-100 pt-2.5 opacity-60">
+                            <div class="space-y-1">
+                                <label for="input-max-tokens" class="text-micro text-stone-400 font-bold uppercase tracking-wider block">最大 Token 限制</label>
+                                <input type="number" id="input-max-tokens" disabled class="w-full bg-stone-50 border border-stone-200/60 rounded-lg px-2 py-1.5 text-xs text-stone-400 outline-none cursor-not-allowed" placeholder="默认设置">
+                            </div>
+                            <div class="space-y-1">
+                                <label for="input-thinking-budget" class="text-micro text-stone-400 font-bold uppercase tracking-wider block">思考预算 (Tokens)</label>
+                                <input type="number" id="input-thinking-budget" disabled class="w-full bg-stone-50 border border-stone-200/60 rounded-lg px-2 py-1.5 text-xs text-stone-400 outline-none cursor-not-allowed" placeholder="未设置">
+                            </div>
+                        </div>
+                        <p class="text-micro text-stone-400 leading-relaxed">最大 Token / 思考预算：暂不可用（由网关控制）</p>
+
+                        <!-- 流式输出模式 -->
+                        <div class="border-t border-stone-100 pt-2.5 space-y-1 opacity-60">
+                            <div class="flex items-center justify-between">
+                                <span class="text-tiny text-stone-400 font-medium">流式输出模式 (逐字显示)</span>
+                                <label class="relative inline-flex items-center cursor-not-allowed select-none">
+                                    <input type="checkbox" id="input-stream-mode" class="sr-only peer" checked disabled>
+                                    <div class="w-8 h-4 bg-stone-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-stone-400"></div>
+                                </label>
+                            </div>
+                            <p class="text-micro text-stone-400 leading-relaxed">流式输出：暂不可用（由网关控制）——一直是逐字流式，开关不生效。</p>
+                        </div>
+                    </div>
+
+                    <button onclick="savePersonaPrompt()" class="w-full bg-stone-800 hover:bg-stone-700 text-white py-3 rounded-xl text-xs font-medium shadow-md active:scale-95 transition-all flex-shrink-0">
+                        保存并应用
+                    </button>
+                </div>
+                <!-- 历史与会话 Modal -->
+                <div id="modal-history" class="hidden bg-page w-full max-w-sm rounded-modal shadow-2xl border border-white/20 p-6 flex flex-col space-y-4 transform transition-all duration-300 scale-95 opacity-0 h-[480px]" onclick="event.stopPropagation()">
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center gap-2">
+                            <span data-icon="History" data-icon-size="20" class="h-7 inline-flex items-center text-stone-600"></span>
+                            <span class="font-bold text-stone-800 text-sm">会话历史管理器</span>
+                        </div>
+                        <button onclick="closeMenuModal()" class="text-stone-400 hover:text-stone-600 text-sm">✕</button>
+                    </div>
+                    
+                    <div class="flex justify-between items-center">
+                        <span class="text-micro text-stone-400 font-bold uppercase tracking-wider">会话列表 (Session)</span>
+                        <div class="flex gap-1.5">
+                            <button onclick="createNewSession()" class="px-2.5 py-1 bg-stone-800 hover:bg-stone-700 text-white rounded-lg text-tiny font-medium transition-colors flex items-center gap-1">
+                                ＋ 新建会话
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 会话列表滚动区域 -->
+                    <div id="session-list-container" class="flex-1 overflow-y-auto space-y-2 pr-1 hide-scrollbar">
+                        <!-- 动态渲染 -->
+                    </div>
+
+                    <p class="text-micro text-stone-400 leading-relaxed text-center">
+                        提示：绿点＝这条是当前正在使用的会话；黄框为钉住的主会话。
+                    </p>
+                </div>
+            </div>
+
+            <!-- 输入控制条 (带 "+" 按钮和表情包触发) -->
+            <!-- 第九轮第 3 条：这个容器是「回到最新一条」按钮的定位父级（relative + bottom-full），
+                 按钮因此永远浮在输入框**上面**、贴着输入框的高度走——输入框长高它也往上让，
+                 手机上不会压住输入框（她 2026-09-29 22:36 提的那条）。 -->
+            <!-- 房间外壳 · 输入区：＋ / 麦克风 / 输入框 + 发送 /「按住 说话」（脚本 R5、R9、R10） -->
+            <div data-ui="room-composer" class="p-4 bg-white border-t border-gray-100 relative">
+                <!-- 回到最新一条（第九轮第 3 条）。默认不画；离开底部超过 BOTTOM_BTN_PX 才出现，
+                     到底就消失。她在上面看历史、底下又来了新消息时，右上角带一个小圆点。 -->
+                <button id="chat-bottom-btn" onclick="jumpToLatest()" title="回到最新一条"
+                    class="hidden absolute right-5 bottom-full mb-2 w-10 h-10 rounded-full bg-white/95 backdrop-blur border border-stone-200 shadow-lg text-stone-600 flex items-center justify-center z-[105] active:scale-95 transition-transform">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+                    <span id="chat-bottom-dot" class="hidden absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white"></span>
+                </button>
+                <!-- 附件的提示（太大 / 上传失败 / 读不出来）。附件出问题不许静默：先说一句人话，
+                     几秒后自己收起来。图片那条没有气泡可挂错误，就指着这儿。 -->
+                <div id="chat-attach-notice" class="hidden absolute left-4 right-16 bottom-full mb-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-mini leading-snug text-amber-800 shadow-sm z-[105]"></div>
+                <div class="flex gap-2 items-center">
+                    <button onclick="togglePlusMenu()" class="w-10 h-10 bg-stone-50 border border-stone-200 hover:bg-stone-100 text-stone-600 rounded-xl flex items-center justify-center text-lg transition-colors select-none">
+                        ＋
+                    </button>
+
+                    <!-- 单条语音（微信那样）：点麦克风 → 输入框换成「按住 说话」那一条；再点（变成键盘图标）切回打字。
+                         按住录、松手发、上滑取消；见 voiceMsg* 那一段。 -->
+                    <button id="chat-mic-btn" onclick="toggleVoiceMsgMode()" title="按住说话（单条语音）"
+                        class="relative w-10 h-10 bg-stone-50 border border-stone-200 hover:bg-stone-100 text-stone-600 rounded-xl flex items-center justify-center transition-colors select-none"></button>
+
+                    <!-- 输入框（第六轮第 2 条）：<input> 天生装不下换行，换成 textarea。
+                         rows=1 起，随内容往上长（见 autoGrowChatInput），到上限出滚动条；
+                         回车发送、Shift+回车换行（onChatInputKeydown）；用 items-end 让发送键贴底。 -->
+                    <div id="chat-text-box" class="flex-1 flex gap-2 items-end bg-gray-50 rounded-2xl p-2 border border-gray-100">
+                        <textarea id="chat-input" rows="1"
+                            class="flex-1 bg-transparent px-3 py-2 outline-none text-sm text-gray-800 leading-relaxed resize-none overflow-y-auto placeholder-stone-400"
+                            placeholder="跟助手说点什么…"
+                            onkeydown="onChatInputKeydown(event)" oninput="autoGrowChatInput()" onclick="closePlusMenus()" onpaste="onComposerPaste(event)"></textarea>
+                        <button id="chat-send-btn" onclick="sendChatMessage()" class="w-10 h-10 bg-stone-800 hover:bg-stone-700 text-white rounded-xl flex items-center justify-center transition-colors shadow-sm">
+                            ↑
+                        </button>
+                    </div>
+                    <!-- 「按住 说话」：语音模式下替换上面那个输入框。touch-action / callout 关掉，长按不弹系统菜单、不滚页面 -->
+                    <button id="vm-hold" type="button"
+                        class="hidden flex-1 h-14 rounded-2xl bg-gray-50 border border-gray-100 text-sm font-medium text-stone-600 select-none transition-colors"
+                        style="touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none"
+                        oncontextmenu="return false">按住 说话</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 块：R10 的界面 · 录音浮层 -->
+        <!-- 单条语音：按住时浮在输入栏上面的那块。秒数 + 音量条 + 录音方式 + 异常原文，别做成哑的 -->
+        <div id="vm-overlay" class="hidden fixed inset-x-0 bottom-28 z-[140] flex justify-center pointer-events-none select-none">
+            <div id="vm-card" class="w-64 px-4 py-3 rounded-2xl bg-stone-800/90 text-white shadow-lg flex flex-col items-center gap-2">
+                <div class="flex items-baseline gap-1 tabular-nums">
+                    <span id="vm-time" class="text-2xl font-medium">0:00</span>
+                    <span class="text-mini text-white/60">/ 1:00</span>
+                </div>
+                <div class="w-full flex items-center gap-2">
+                    <div class="relative flex-1 h-1.5 rounded-full bg-white/20 overflow-hidden">
+                        <div id="vm-level-bar" class="absolute inset-y-0 left-0 bg-white/60" style="width:0%"></div>
+                    </div>
+                    <span id="vm-level-num" class="shrink-0 w-12 text-right text-tiny tabular-nums text-white/60">—</span>
+                </div>
+                <div id="vm-hint" class="text-xs text-white/90">松开发送 · 上滑取消</div>
+                <div id="vm-rec" class="text-tiny text-white/50 text-center break-all">录音：—</div>
+                <div id="vm-err" class="hidden text-tiny text-rose-300 text-center break-all whitespace-pre-line"></div>
+            </div>
+        </div>
+
+        <!-- 块：R11 的界面 · 语音通话页 + 打不了电话的提示框 -->
+        <!-- 语音通话页（语音通话第二版）：全屏盖在聊天区上。麦克风常开、用户说完停顿后自动发送，不用按。
+             入口那颗按钮不写死在这儿——放哪儿由 VOICE_CALL.entry 一处管（见 mountVoiceCallEntry）。 -->
+        <div id="voice-call-view" class="hidden fixed inset-0 z-[150] bg-stone-50 flex flex-col select-none">
+            <div class="pt-12 pb-3 flex flex-col items-center gap-1 shrink-0">
+                <span class="text-lg font-medium text-stone-800">AI 助手</span>
+                <span id="vc-timer" class="text-stone-500 text-xs tabular-nums">00:00</span>
+                <span id="vc-status" class="text-stone-600 text-sm">拨号中…</span>
+            </div>
+            <!-- iOS 那一轮：她真机上「通的、没报错、声音就是没过去」——所以它到底怎么了，全摆在这儿，不用猜：
+                 音量条（有没有拾到声音）/ 麦克风授权 / 录音用的什么 / 出声通道 / 每次上行几个字节什么格式 / 异常原文 -->
+            <div id="vc-diag" class="mx-4 mb-2 px-3 py-2 rounded-xl bg-white border border-stone-200 text-tiny leading-snug text-stone-500 shrink-0 flex flex-col gap-0.5">
+                <div class="flex items-center gap-2">
+                    <span class="shrink-0">音量</span>
+                    <div class="relative flex-1 h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                        <div id="vc-level-bar" class="absolute inset-y-0 left-0 bg-stone-300" style="width:0%"></div>
+                        <div id="vc-level-mark" title="开口阈值" class="absolute inset-y-0 w-px bg-stone-500" style="left:0%"></div>
+                    </div>
+                    <span id="vc-level-num" class="shrink-0 tabular-nums w-24 text-right">闭麦</span>
+                </div>
+                <div id="vc-diag-mic">麦克风：还没要</div>
+                <div id="vc-diag-rec">录音：—</div>
+                <div id="vc-diag-out">出声：—</div>
+                <div id="vc-diag-up">上行：还没发过</div>
+                <div id="vc-diag-err" class="hidden text-red-600 break-all whitespace-pre-line"></div>
+            </div>
+            <!-- 声音被浏览器挡住 / 声音通道被系统打断：一颗按钮，她点一下（=用户手势）就重新解锁 -->
+            <button id="vc-unlock" onclick="vcUnlockFromButton()" class="hidden mx-4 mb-2 px-3 py-2 rounded-xl bg-amber-500 text-white text-xs shrink-0"></button>
+            <!-- 他的声音出不来 / 别的非致命提示：黄条，同 chat-attach-notice 的 amber -->
+            <div id="vc-notice" class="hidden mx-4 mb-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-mini leading-snug text-amber-800 shrink-0"></div>
+            <!-- 本次通话的文字：用户消息靠右，助手回复按句靠左 -->
+            <div id="vc-lines" class="flex-1 min-h-0 overflow-y-auto px-4 py-2 flex flex-col gap-1.5"></div>
+            <!-- 通话断了 / 打不通：她点才重拨，不自动 -->
+            <div id="vc-ended" class="hidden px-6 pb-4 flex flex-col items-center gap-3 shrink-0">
+                <span id="vc-ended-text" class="text-sm text-stone-600 text-center whitespace-pre-line"></span>
+                <div class="flex gap-3">
+                    <button id="vc-redial" onclick="voiceCallRedial()" class="px-4 py-2 rounded-xl bg-stone-800 text-white text-xs">再打一次</button>
+                    <button onclick="closeVoiceCallView()" class="px-4 py-2 rounded-xl bg-white border border-stone-200 text-stone-600 text-xs">回到聊天</button>
+                </div>
+            </div>
+            <div id="vc-controls" class="pb-12 pt-3 flex flex-col items-center gap-4 shrink-0">
+                <!-- 麦克风指示：开着时随音量起伏；他说话 / 在想时关着（不让手机把他的声音又录回去） -->
+                <div class="flex flex-col items-center gap-1.5">
+                    <div id="vc-mic" data-mic="off" class="relative w-14 h-14 rounded-full bg-stone-200 text-stone-400 flex items-center justify-center transition-colors">
+                        <span id="vc-mic-level" class="absolute inset-0 rounded-full bg-stone-800/15 scale-100 transition-transform duration-75"></span>
+                        <svg class="relative" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+                    </div>
+                    <span id="vc-mic-text" class="text-mini text-stone-400">麦克风关着</span>
+                </div>
+                <!-- 底下一排：左「打住」（他说话时才亮）、中间挂断、右边空位（让挂断键一直在正中，「打住」亮不亮都不挪位置，免得点错成挂断） -->
+                <div class="flex items-start justify-center gap-10">
+                    <div class="w-16 flex flex-col items-center gap-1.5">
+                        <!-- §7 的 B：手动打断。按一下 = 立刻停止播放助手音频并开启麦克风；不靠任何自动判断 -->
+                        <button id="vc-stop" onclick="vcStopHim()" title="打住" disabled class="invisible w-16 h-16 rounded-full bg-white border border-stone-200 text-stone-700 flex items-center justify-center shadow-lg active:scale-95 transition-transform">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+                        </button>
+                        <span id="vc-stop-text" class="invisible text-mini text-stone-500">打住</span>
+                    </div>
+                    <div class="w-16 flex flex-col items-center gap-1.5">
+                        <button id="vc-hangup" onclick="hangupVoiceCall()" title="挂断" class="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center shadow-lg active:scale-95 transition-transform">
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.39.39.39 1.02 0 1.41l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85a1 1 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
+                        </button>
+                        <span class="text-mini text-stone-500">挂断</span>
+                    </div>
+                    <div class="w-16"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 打不了电话时的提示框（麦克风被拒 / 没麦克风 / 不是 https）：不进通话页、不自动再要 -->
+        <div id="vc-alert" class="hidden fixed inset-0 z-[160] bg-stone-900/40 flex items-center justify-center p-6">
+            <div class="bg-white rounded-2xl p-5 max-w-xs w-full flex flex-col gap-4 shadow-2xl">
+                <p id="vc-alert-text" class="text-sm text-stone-700 leading-relaxed whitespace-pre-line break-all"></p>
+                <button onclick="document.getElementById('vc-alert').classList.add('hidden')" class="self-end px-4 py-2 rounded-xl bg-stone-800 text-white text-xs">知道了</button>
+            </div>
+        </div>
+
+        <!-- 块：N1 · 底部导航。管：底部那一行每格去哪 / 哪格亮（脚本块 N1 switchView）；依赖：公共件 P0 图标、P1 NAV_BTN_* -->
+        <!-- 底部导航栏 -->
+        <!-- 加了「状态」一格（跟主页 / 待办并列）。六格放不成左右对称，改成三栏网格：
+             左 2 格 | 中间对话按钮（永远在正中）| 右 3 格。每格按钮的样子还是 NAV_BTN_*（公共件 P1）。 -->
+        <nav data-ui="nav" class="fixed inset-x-0 bottom-0 w-full sm:max-w-[400px] sm:mx-auto bg-white/80 backdrop-blur-xl px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center z-50" style="padding-bottom: max(10px, env(safe-area-inset-bottom));">
+            <svg class="bottom-nav-wave" viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <path d="M0 12 C24 4 40 4 64 12 S104 20 128 12 S168 4 192 12 S232 20 256 12 S296 4 320 12 S360 20 400 12 V20 H0 Z"/>
+            </svg>
+            <div class="flex justify-around items-center">
+                <button id="nav-btn-home" onclick="switchView('home')" class="flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition-colors text-gray-800">
+                    <span id="icon-home"></span>
+                    <span class="text-tiny font-medium">主页</span>
+                </button>
+
+                <!-- 块 V5 日记本：第一页日历，往后翻是日记 -->
+                <button id="nav-btn-diary" onclick="switchView('diary')" class="flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition-colors text-gray-300">
+                    <span id="icon-diary"></span>
+                    <span class="text-tiny font-medium">日记</span>
+                </button>
+            </div>
+
+            <!-- 中心对话按钮 -->
+            <div class="relative -top-6 z-10">
+                <button onclick="toggleChat(true)" class="w-16 h-16 bg-stone-800 hover:bg-stone-700 rounded-full shadow-xl border-4 border-page flex items-center justify-center text-2xl active:scale-90 transition-transform text-white"><span data-icon="MessageCircle" data-icon-size="26"></span></button>
+            </div>
+
+            <div class="flex justify-around items-center">
+                <!-- 块 V6 状态：入口在这儿，点进去现在是空壳 -->
+                <button id="nav-btn-xinchao" onclick="switchView('xinchao')" class="flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition-colors text-gray-300">
+                    <span id="icon-xinchao"></span>
+                    <span class="text-tiny font-medium">状态</span>
+                </button>
+
+                <!-- 第十轮：待办这格点亮（接「文件夹」，只读）。 -->
+                <button id="nav-btn-todo" onclick="switchView('todo')" class="flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition-colors text-gray-300">
+                    <span id="icon-todo"></span>
+                    <span class="text-tiny font-medium">待办</span>
+                </button>
+
+                <button id="nav-btn-more" onclick="switchView('more')" class="flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition-colors text-gray-300">
+                    <span id="icon-more"></span>
+                    <span class="text-tiny font-medium">更多</span>
+                </button>
+            </div>
+        </nav>
+    </div>
+
+    <!-- 块：R7 补充 · 聊天图片看大图（任务 62 / 63）。点消息里的图片打开；可缩放，也可把上传图收进游记。 -->
+    <div id="chat-image-lightbox" class="hidden fixed inset-0 z-[240] bg-stone-950/95 flex items-center justify-center" role="dialog" aria-modal="true" aria-label="查看聊天大图">
+        <div id="chat-lightbox-stage" class="absolute inset-0 flex items-center justify-center overflow-hidden" style="touch-action:none;">
+            <img id="chat-lightbox-image" class="block max-w-[96vw] max-h-[90vh] object-contain select-none" alt="" draggable="false" style="transform:translate3d(0,0,0) scale(1);transform-origin:center;will-change:transform;">
+        </div>
+        <button id="chat-lightbox-close" type="button" aria-label="关掉大图" class="absolute top-4 right-4 z-10 w-11 h-11 rounded-full bg-stone-900/70 border border-white/20 text-white text-2xl leading-none">×</button>
+        <div id="chat-lightbox-actions" class="hidden absolute left-4 right-4 bottom-11 z-20 flex flex-col items-center gap-3">
+            <button id="chat-lightbox-collect" type="button" class="min-h-12 px-6 py-3 rounded-full bg-white/95 text-stone-800 text-sm font-medium shadow-xl active:scale-95 disabled:opacity-60 disabled:active:scale-100">收进游记</button>
+            <div id="chat-lightbox-places" class="hidden w-full max-w-sm overflow-hidden rounded-2xl bg-stone-900/95 border border-white/15 shadow-2xl" role="dialog" aria-label="选一篇游记">
+                <div class="px-4 pt-4 pb-2 text-left">
+                    <div class="text-sm font-medium text-white">收进哪一篇？</div>
+                    <div id="chat-lightbox-collect-status" class="mt-1 min-h-4 text-tiny text-white/55"></div>
+                </div>
+                <div id="chat-lightbox-place-list" class="max-h-[45vh] overflow-y-auto px-2 pb-2" role="list"></div>
+                <button id="chat-lightbox-places-cancel" type="button" class="w-full min-h-11 border-t border-white/10 text-tiny text-white/65">先不选</button>
+            </div>
+        </div>
+        <div id="chat-lightbox-caption" class="absolute left-4 right-4 bottom-3 text-center text-tiny text-white/60 pointer-events-none"></div>
+    </div>
+    <script src="/pages/chat/lightbox.js?v=20261207a"></script>
+    </script>
+
+    <!-- 系统脚本 -->
+    <script src="/pages/shared.js?v=20261208a"></script>
+    <script src="/pages/chat/voice-bar.js?v=20261208a"></script>
+    <script src="/pages/chat/voice-msg.js?v=20261208a"></script>
+    <script src="/pages/chat/attachments.js?v=20261208b"></script>
+    <script src="/pages/chat/stickers.js?v=20261208b"></script>
+    <script src="/pages/chat/menus.js?v=20261209a"></script>
+    <script src="/pages/chat/sessions.js?v=20261209a"></script>
+    <script>
+        // ════════════════════════════════════════════════════════════════════════════════════
+        //  脚本块地图。每块开头都有一个「╔══ 块：编号 · 名字」的块头，
+        //  写着这块管什么、入口在哪、依赖哪些公共件 —— 全文搜「块：R5」就跳过去。
+        //  HTML 那边的块地图在 <body> 一开头。主题（颜色 / 圆角 / 字号）在 <head> 的 :root。
+        //
+        //  公共件（所有房间、所有视图共用；改长相、换肤从这儿下手）
+        //    P0 图标              Icons（一套线描 SVG，各处只从这儿取）
+        //    P1 长相              气泡 BUBBLE / 说话人 SPEAKERS / 头像 / 底部导航按钮样式 / themeVar()
+        //    P2 正文排版          markdown、按空行分条、复制按钮
+        //    P3 时间戳与日期线
+        //    P4 语音条            播放条（聊天里的语音气泡、单条语音都用它）
+        //    P5 表情包图稿与取图  内置四张 + 光栅成 PNG
+        //  主房间（对话；逻辑这一版一行没动，只是标了块、长相改成引用公共件）
+        //    R1 状态与会话        R2 消息模型          R3 右上角菜单与会话管理
+        //    R4 网关与历史        R5 发送与输入框      R6 一轮与流水账
+        //    R7 消息列表（渲染）  R8 列表周边（回到最新 / 留底 / 搜索）
+        //    R9 ＋菜单与表情柜    R10 单条语音         R11 语音通话（→ pages/voice-call.js）        R12 附件
+        //  视图与导航
+        //    N1 底部导航与视图切换（主页 / 日记 / 对话 / 状态 / 待办 / 更多）
+        //    V1 主页「今天的家」（/home/today + 头像 /home/avatars；→ pages/home.js）
+        //    V4 待办（文件夹，只读 → pages/todo.js）   V5 日记本（日历 + 翻页 → pages/diary.js）   V6 状态（留位置 → pages/xinchao.js）
+        //  启动
+        //    B1 window.onload
+        // ════════════════════════════════════════════════════════════════════════════════════
+
+        // ╔══ 块：R1 · 主房间 · 状态与会话 ═══════════════════════════════════════════════════
+        // ║ 管什么：主房间的全局状态（模型配置、本地会话表、网关会话 id 表）。
+        // ║ 入口：脚本一加载就初始化；bootstrapHermes（R4）定下用哪条会话。
+        // ║ 依赖：localStorage。
+        // ╚══════════════════════════════════════════════════════════════════════════════════
+
+        // --- 状态管理与初始化 ---
+        // 只接 Hermes 网关这一条路：模型由 GET /v1/models 提供；没有 baseUrl / useProxy 双路。
+        let currentConfig = {
+            apiKey: '',
+            model: ''
+        };
+
+        // --- 多会话 (Session) 与人格系统状态 ---
+        let currentSessionId = localStorage.getItem('current_session_id') || 'default';
+        let sessions = {};
+        try {
+            const savedSessions = localStorage.getItem('chat_sessions_v1');
+            if (savedSessions) {
+                sessions = JSON.parse(savedSessions);
+            } else {
+                sessions = {
+                    "default": { id: "default", title: "默认会话", createdAt: Date.now() }
+                };
+                localStorage.setItem('chat_sessions_v1', JSON.stringify(sessions));
+            }
+        } catch (e) {
+            sessions = { "default": { id: "default", title: "默认会话", createdAt: Date.now() } };
+        }
+        // 网关那边到底有哪些会话（第五轮做 1c）：本地 chat_sessions_v1 里可能留着网关没有的旧 id
+        // （旧版只建在本地的会话）。null = 还没拉到（这时候一条都不标，宁可不标也别误标）。
+        let gatewaySessionIds = null;
+        // 网关那份会话标题（GET /api/sessions 的 title）：第七轮第 4 条——列表的取名要用它兜底
+        // （网关按第一句话自动起的，比如「确认在线状态」）。⚠️ 只给列表看，**顶栏不用它**：
+        // 顶栏优先显示自定义会话名，未命名则显示「助手」。
+        let gatewaySessionTitles = {};
+        // 任务 8：systemPrompt / system_prompt_v1 的 localStorage 读写已拆。
+        // 人设在网关，前端读了存了什么都不做，留着只会让人以为写了有用。
+
+        // ╔══ 块：R2 · 主房间 · 消息模型 ═════════════════════════════════════════════════════
+        // ║ 管什么：messages 这条时间线（一条消息长什么样、开场白、找消息 / 加消息）。
+        // ║ 入口：R4 拉历史往里填，R5 发送往里加，R7 照着它画。
+        // ║ 依赖：无。
+        // ╚══════════════════════════════════════════════════════════════════════════════════
+        // --- 消息模型（任务 2：树 → 线）---
+        // 会话就是一条时间线：消息按顺序存在这个线性数组里，没有 parentId / children / currentLeafId。
+        // 每条消息形如 { id, role, content, ts, ... }，图片 / 文件 / 表情包 / 思考链等
+        // 附加字段平铺在同一层（isSticker / isImage / isFile / reasoning / tools / isStreaming）。
+        // 为什么：Hermes 的会话是一条线（压缩了就压缩了，不分叉），树状模型接上去会一直对不齐。
+        //
+        // 任务 3 起这份数组只是「屏幕上的那一份」：
+        //   origin='gateway' 的来自 GET /api/sessions/{id}/messages；
+        //   origin='local' 的是刚发出去还没回落进网关记录的那几条（发送中 / 正在流式）。
+        // 前端不再自己存历史（saveChatTree / loadSessionMessages 都删了）。
+        function greetingMessage() {
+            return {
+                id: "root",
+                role: "assistant",
+                content: "在。",
+                ts: null,
+                isGreeting: true
+            };
+        }
+        let messages = [];
+
+        // 一轮的流水账开合（第八轮）：**默认收起**（外面就一条正文），她手动点开的按
+        // 消息对象上的 node.flowOpen 记（存在消息上，虚拟滚动回收 DOM 也不丢）。
+        // justFinishedThinkingId 是第六轮「刚结束默认展开」留下的标记：第八轮外面默认收起，
+        // 它不再影响渲染，只当「这一轮刚说完」的一个瞬时记号留着（赋值 / 清空几处都还在）。
+        let justFinishedThinkingId = '';
+
+        // 一轮说完：把「刚结束」的标记挪到这一轮那条 assistant 上。
+        // 收尾对齐（refreshGatewayTail）会把本地占位那条换成网关记录那条，
+        // 所以要在这个之后调用，标记才落得准（否则标记的是已经被换掉的那条）。
+        function markJustFinishedThinking() {
+            justFinishedThinkingId = '';
+            for (let i = messages.length - 1; i >= 0; i--) {
+                const m = messages[i];
+                if (m.role === 'assistant' && m.reasoning) { justFinishedThinkingId = m.id; return; }
+            }
+        }
+
+        // 生成消息 id（原来给树节点用的那套，名字照旧）
+        function newMessageId() {
+            return "msg-" + Date.now() + "-" + Math.random().toString(36).substr(2, 9);
+        }
+
+        // 按 id 找一条消息（发送队列、流水账展开、附件 / 语音更新要用）
+        function findMessage(id) {
+            return messages.find(m => m.id === id) || null;
+        }
+
+        // ╔══ 块：N1 · 底部导航与视图切换 ═══════════════════════════════════════════════════
+        // ║ 管什么：底部那一行（主页 / 日记 / 对话 / 状态 / 待办 / 更多）点了去哪、哪格亮；对话页滑出 / 收起。
+        // ║ 入口：HTML 底部导航的 onclick → switchView(名字) / toggleChat(true|false)。
+        // ║ 依赖：公共件 NAV_BTN_ACTIVE / NAV_BTN_IDLE（P1）。加一个视图：VIEWS 里加一行 + HTML 加一个 view-<名字>。
+        // ╚══════════════════════════════════════════════════════════════════════════════════
+        // --- 导航与视图切换 ---
+        // 第十轮：多了一格「待办」→ view-todo（文件夹）。底部导航哪格亮也跟着 viewName 走。
+        // （亮 / 灭两种样子 NAV_BTN_ACTIVE / NAV_BTN_IDLE 在块 P1 公共件里。）
+
+        // 视图登记：名字 → 亮底部哪一格（nav）、进来时要干什么（enter）。HTML 里对应 #view-<名字>，底部按钮 #nav-btn-<nav>。
+        // 「设置」是挂在「更多」底下的，它亮的时候还是「更多」那格。
+        const VIEWS = {
+            home: { nav: 'home', enter: () => homeTick() },          // 块 V1：回到主页时数据旧了（半小时 / 换天）就再拉
+            more: { nav: 'more' },
+            settings: { nav: 'more' },
+            todo: { nav: 'todo', enter: () => filesEnsureTree() },   // 第十轮：这格头一次打开才去拉目录树（别一进首页就打 /files/）
+            xinchao: { nav: 'xinchao', enter: () => xcEnter() },     // 块 V6：状态三块，进来时数据旧了（一分钟）才再拉
+            diary: { nav: 'diary', enter: () => diaryEnter() },      // 块 V5：日记本（第一页日历），头一次进来才去拉
+        };
+        const NAV_TABS = ['home', 'diary', 'more', 'todo', 'xinchao'];   // 点得动、会亮的那几格
+
+        function switchView(viewName) {
+            Object.keys(VIEWS).forEach(name => {
+                const el = document.getElementById(`view-${name}`);
+                if (!el) return;
+                if (name === viewName) el.classList.remove('view-hidden', 'hidden');
+                else el.classList.add('view-hidden', 'hidden');
+            });
+
+            const activeNav = (VIEWS[viewName] && VIEWS[viewName].nav) || 'home';
+            NAV_TABS.forEach(name => {
+                const btn = document.getElementById(`nav-btn-${name}`);
+                if (btn) btn.className = (name === activeNav) ? NAV_BTN_ACTIVE : NAV_BTN_IDLE;
+            });
+
+            if (VIEWS[viewName] && VIEWS[viewName].enter) VIEWS[viewName].enter();
+        }
+
+        // 切换聊天框滑出/隐藏
+        function toggleChat(show) {
+            const chatView = document.getElementById('view-chat');
+            if (show) {
+                chatView.classList.remove('translate-y-full');
+                closePlusMenus();
+                renderMessages();
+                fillScreenWithOlderHistory();
+            } else {
+                chatView.classList.add('translate-y-full');
+                closePlusMenus();
+            }
+        }
+
+        // ── 块：R11 · 语音通话：搬去 pages/voice-call.js（这段主脚本结束后面那行 script src 引的）。这儿还在用它的：R5 发送前看 vc.phase、R10 单条语音借的 VOICE_CALL / vc / pickVoiceCallRecorder / vcErrText / showVoiceCallAlert / VC_WORKLET_SRC / vcEncodeWav / VC_LEVEL_FULL、B1 的 mountVoiceCallEntry；HTML 里通话页那几颗按钮的 onclick；pages/home.js「打电话」调 startVoiceCall ──
+
+        // ── 块：V1 · 主页「今天的家」：搬去 pages/home.js（这段主脚本结束后面那行 script src 引的）。这儿还在用它的：VIEWS.home（N1）、B1 的 homeInit；HTML 里头像 / 大入口的 onclick ──
+
+        // ── 块：V4 · 待办（文件夹）：搬去 pages/todo.js（这段主脚本结束后面那行 script src 引的；样式在 pages/todo.css）。这儿还在用它的：VIEWS.todo（N1）调 filesEnsureTree；HTML 里「←」的 onclick filesBackToList ──
+
+        // ── 块：V5 · 日记本：搬去 pages/diary.js（这段主脚本结束后面那行 script src 引的）。这儿还在用它的：VIEWS.diary（N1）、B1 的 diaryInitBook ──
+
+        // ── 块：V6 · 状态：搬去 pages/xinchao.js（这段主脚本结束后面那行 script src 引的）。这儿还在用它的：VIEWS.xinchao（N1）；HTML 里「再取一次」的 onclick ──
+
+        // ╔══ 块：B1 · 启动 ═════════════════════════════════════════════════════════════════
+        // ║ 管什么：页面载入后挂图标、读设置、绑委托 / 滚动 / 拖拽、先画空屏、再去网关定会话拉历史。
+        // ║ 依赖：上面所有块（这是唯一一个「按顺序调一遍」的地方）。
+        // ╚══════════════════════════════════════════════════════════════════════════════════
+        // 页面载入时执行
+        window.onload = () => {
+            mountIcons();
+            document.getElementById('icon-home').innerHTML = Icons.Home;
+            document.getElementById('icon-diary').innerHTML = Icons.Diary;
+            document.getElementById('icon-todo').innerHTML = Icons.Todo;
+            document.getElementById('icon-more').innerHTML = Icons.More;
+            document.getElementById('icon-xinchao').innerHTML = Icons.Xinchao;
+            document.getElementById('icon-settings-btn').innerHTML = Icons.Settings;
+
+            loadSettings();
+            updateDebugInfo('onload');
+            debugDumpInputs();
+
+            // 第七轮第 2 条：消息里的「复制」按钮走一次委托（按钮是 innerHTML 现画的，绑在按钮上会被重绘冲掉）
+            initCopyButtons();
+
+            // 第十二轮第 3 条：表情包格子上的改名 / 删除也走委托（同上，重画不掉绑定）
+            const stickerGrid = document.getElementById('sticker-grid');
+            if (stickerGrid) stickerGrid.addEventListener('click', onStickerGridClick);
+
+            // 语音通话入口：放哪儿由 VOICE_CALL.entry 一处管
+            mountVoiceCallEntry();
+            initVoiceMsg();
+
+            // 双保险：给模型下拉框再绑一次 change 事件（防止内联 onchange 在某些环境被拦截）
+            const modelSelect = document.getElementById('select-model');
+            if (modelSelect) {
+                modelSelect.addEventListener('change', function () {
+                    selectModelChanged(this.value);
+                });
+            }
+
+            // 任务 6：消息区滚动 → 重画视口那一段；滚到最上面顺带拉更早的一页
+            const chatScroll = document.getElementById('chat-messages');
+            if (chatScroll) chatScroll.addEventListener('scroll', vlistOnScroll, { passive: true });
+            // 已经顶到最上面时再往下拉，列表不动、也就没有 scroll 事件——上一页要是没取到，
+            // 内容未满一屏时，手指上拖或滚轮滚动也触发拉取历史。
+            if (chatScroll) {
+                chatScroll.addEventListener('touchend', maybeLoadOlderHistory, { passive: true });
+                chatScroll.addEventListener('wheel', maybeLoadOlderHistory, { passive: true });
+            }
+
+            // 第九轮第 1 条：拖拽——把图 / 文件拖到聊天窗口上就发（跟 ＋ 菜单同一条路）
+            const chatView = document.getElementById('view-chat');
+            if (chatView) {
+                chatView.addEventListener('dragover', e => { e.preventDefault(); });
+                chatView.addEventListener('drop', e => {
+                    const files = e.dataTransfer && e.dataTransfer.files;
+                    if (!files || !files.length) return;
+                    e.preventDefault();
+                    ingestAttachmentFiles(files);   // 第十一轮：拖进来的多张也按顺序一起发
+                });
+            }
+            // 视口变了（手机转屏 / 软键盘弹收），「回到最新一条」的显示条件要重新判
+            window.addEventListener('resize', () => { try { updateBottomButton(); } catch (e) {} });
+
+            // 任务 3：历史在网关上，先画个空屏（空会话显示开场白），会话定下来再去拉
+            messages = [];
+            resetHistoryState();
+            autoGrowChatInput();   // 输入框按一行起（第六轮第 2 条）
+            renderMessages({ toBottom: true });
+            homeInit();   // 块 V1：主页「今天的家」（原来这儿是假状态栏的走表 updateTime，跟状态栏一起拿掉了）
+            if (typeof diaryInitBook === 'function') diaryInitBook();   // 块 V5：日记本的点 / 划（数据等她头一次点进「日记」才拉）
+
+            // 任务 1：进页面就把网关会话建好（没有才建）+ 从 GET /v1/models 取模型名
+            // 任务 3：会话定下来之后，历史从 GET /api/sessions/{id}/messages 拉
+            bootstrapHermes().then(() => loadGatewayHistory({ toBottom: true }));
+        };
+    </script>
+    <script src="/pages/chat/gateway.js?v=20261210b"></script>
+    <script src="/pages/chat/send.js?v=20261210a"></script>
+    <script src="/pages/chat/render.js?v=20261210c"></script>
+    <script src="/pages/chat/archive-search.js?v=20261209b"></script>
+    <script src="/pages/blocks.js?v=20261204b"></script>
+    <script src="/pages/oldmaid.js?v=20261206a"></script>
+    <script src="/pages/game-open.js?v=20261208a"></script>
+    <script src="/pages/gomoku.js?v=20261206c"></script>
+    <script src="/pages/blackjack.js?v=20261206b"></script>
+
+    <script src="/pages/theater/theater.js?v=20261123i"></script>
+    <script src="/pages/voice-call.js?v=20261022"></script>
+    <script src="/pages/home.js?v=20261021"></script>
+    <script src="/pages/scoreboard.js?v=20261115"></script>
+    <script src="/pages/lovebook.js?v=20261117d"></script>
+    <script src="/pages/todo.js?v=20261023"></script>
+    <script src="/pages/xinchao.js?v=20261021"></script>
+    <script src="/pages/diary.js?v=20261021"></script>
+    <script src="/pages/approval.js?v=20261026"></script>
+    <script src="/pages/picker.js?v=20261128e"></script>
+    <script src="/pages/thinking-translate.js?v=20261129b"></script>
+</body>
+</html>

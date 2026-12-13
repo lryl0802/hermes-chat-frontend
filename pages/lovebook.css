@@ -1,0 +1,775 @@
+/* 霞鹜文楷（开源，OFL 许可）。按字拆成 97 个子文件，浏览器只下载页面用到的那些。
+   2026-11-17 加：iOS Safari 不给网页调系统手写体（手札体、楷体都不行），
+   只能自己托管一套。文件在 /var/www/app/fonts/lxgw/。 */
+@import url('/fonts/lxgw/lxgw.css');
+
+/* 情书卡片本：纸张、水彩和层叠页角全部用 CSS 画，不加载图片或字体资源。 */
+
+.lovebook-home-entry,
+.lovebook-launcher,
+.lovebook-overlay,
+.lovebook-book,
+.lovebook-stage,
+.lovebook-page,
+.lovebook-turn-page,
+.lovebook-binding,
+.lovebook-card-top,
+.lovebook-copy,
+.lovebook-controls {
+    box-sizing: border-box;
+}
+
+/* 主页入口保持和纪念日、结算板同一列；按钮自己承担触感反馈，不改主页原有卡片。 */
+.lovebook-home-entry {
+    width: 100%;
+}
+
+.lovebook-launcher {
+    width: 100%;
+    min-height: 82px;
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 13px;
+    padding: 13px 17px;
+    border: 1px solid rgb(var(--c-rose-200) / 0.50);
+    border-radius: var(--radius-card, 32px);
+    background:
+        radial-gradient(circle at 9% 12%, rgb(var(--c-rose-100) / 0.78), transparent 34%),
+        radial-gradient(circle at 92% 88%, rgb(var(--c-amber-100) / 0.56), transparent 33%),
+        rgb(var(--c-white) / 0.94);
+    box-shadow: 0 8px 24px rgb(var(--c-stone-900) / 0.045);
+    color: rgb(var(--c-stone-600));
+    font-family: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "STFangsong", "Songti SC", serif;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.lovebook-launcher:hover {
+    border-color: rgb(var(--c-rose-300) / 0.58);
+    box-shadow: 0 11px 28px rgb(var(--c-stone-900) / 0.075);
+}
+
+.lovebook-launcher:active {
+    transform: scale(0.985);
+}
+
+.lovebook-launcher:focus-visible,
+.lovebook-close:focus-visible,
+.lovebook-arrow:focus-visible,
+.lovebook-copy:focus-visible,
+.lovebook-page:focus-visible {
+    outline: 2px solid rgb(var(--c-rose-400) / 0.76);
+    outline-offset: 3px;
+}
+
+.lovebook-launcher-art {
+    position: relative;
+    width: 50px;
+    height: 50px;
+    display: block;
+}
+
+.lovebook-mini-sheet {
+    position: absolute;
+    width: 37px;
+    height: 43px;
+    border: 1px solid rgb(var(--c-rose-200) / 0.76);
+    border-radius: 5px 8px 6px 5px;
+    background:
+        repeating-linear-gradient(174deg, rgb(var(--c-stone-400) / 0.07) 0 1px, transparent 1px 6px),
+        rgb(255 252 245);
+    box-shadow: 0 3px 8px rgb(var(--c-stone-900) / 0.09);
+}
+
+.lovebook-mini-sheet-back {
+    top: 4px;
+    left: 7px;
+    transform: rotate(-8deg);
+}
+
+.lovebook-mini-sheet-front {
+    top: 2px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: rotate(4deg);
+    color: rgb(var(--c-rose-500));
+}
+
+.lovebook-mini-sheet-front svg {
+    width: 22px;
+    height: 22px;
+    overflow: visible;
+}
+
+.lovebook-mini-sheet-front path {
+    fill: rgb(var(--c-rose-100) / 0.74);
+    stroke: currentColor;
+    stroke-width: 1.35;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.lovebook-launcher-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.lovebook-launcher-title {
+    color: rgb(var(--c-stone-800));
+    font-size: 18px;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+}
+
+.lovebook-launcher-note {
+    overflow: hidden;
+    color: rgb(var(--c-stone-400));
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font-size: var(--fs-micro, 9px);
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lovebook-launcher-arrow {
+    color: rgb(var(--c-rose-300));
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 20px;
+    transition: transform 160ms ease;
+}
+
+.lovebook-launcher:hover .lovebook-launcher-arrow {
+    transform: translateX(3px);
+}
+
+/* 纸本用固定定位盖住手机屏，但仍限宽居中，宽屏上不会铺成一整幅桌面页。 */
+.lovebook-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 260;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding:
+        max(16px, env(safe-area-inset-top))
+        14px
+        max(16px, env(safe-area-inset-bottom));
+}
+
+.lovebook-overlay.hidden {
+    display: none;
+}
+
+.lovebook-backdrop {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(circle at 50% 42%, rgb(var(--c-stone-700) / 0.16), transparent 42%),
+        rgb(var(--c-stone-950) / 0.48);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+}
+
+.lovebook-book {
+    position: relative;
+    z-index: 1;
+    width: min(calc(100vw - 28px), 390px);
+    height: min(calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 690px);
+    min-height: 440px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 17px 16px 14px;
+    border: 1px solid rgb(var(--c-stone-200) / 0.74);
+    border-radius: 28px;
+    background:
+        radial-gradient(ellipse at 8% 4%, rgb(var(--c-rose-100) / 0.62), transparent 33%),
+        radial-gradient(ellipse at 92% 96%, rgb(var(--c-amber-100) / 0.52), transparent 36%),
+        rgb(246 240 229 / 0.97);
+    box-shadow:
+        0 30px 90px rgb(var(--c-stone-950) / 0.35),
+        inset 0 1px 0 rgb(var(--c-white) / 0.82);
+}
+
+.lovebook-toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 0 3px 11px;
+}
+
+.lovebook-toolbar-copy {
+    min-width: 0;
+}
+
+.lovebook-eyebrow {
+    display: block;
+    margin-bottom: 2px;
+    color: rgb(var(--c-rose-500) / 0.76);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font-size: var(--fs-micro, 9px);
+    font-weight: 600;
+    letter-spacing: 0.22em;
+}
+
+.lovebook-toolbar h2 {
+    margin: 0;
+    color: rgb(var(--c-stone-800));
+    font-family: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "STFangsong", "Songti SC", serif;
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 1.18;
+    letter-spacing: 0.045em;
+}
+
+.lovebook-close {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    padding: 0 0 3px;
+    border: 1px solid rgb(var(--c-stone-300) / 0.52);
+    border-radius: 999px;
+    background: rgb(var(--c-white) / 0.58);
+    box-shadow: 0 3px 9px rgb(var(--c-stone-900) / 0.045);
+    color: rgb(var(--c-stone-500));
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.lovebook-close:active {
+    transform: scale(0.94);
+}
+
+/* 透视从纸页上沿向下看，单页绕上边转，才有线圈本往上掀的感觉。 */
+.lovebook-stage {
+    position: relative;
+    min-height: 0;
+    flex: 1 1 auto;
+    perspective: 1500px;
+    perspective-origin: 50% 0%;
+    touch-action: pan-y;
+}
+
+.lovebook-paper-stack {
+    position: absolute;
+    inset: 6px 5px 3px 13px;
+    pointer-events: none;
+}
+
+.lovebook-stack-sheet {
+    position: absolute;
+    border: 1px solid rgb(var(--c-stone-300) / 0.48);
+    border-radius: 8px 11px 9px 7px;
+    background:
+        repeating-linear-gradient(177deg, rgb(var(--c-stone-500) / 0.035) 0 1px, transparent 1px 7px),
+        rgb(245 238 224);
+    box-shadow: 0 7px 18px rgb(var(--c-stone-900) / 0.10);
+}
+
+.lovebook-stack-sheet-back {
+    inset: 8px 2px 1px 1px;
+    transform: rotate(2.4deg);
+}
+
+.lovebook-stack-sheet-mid {
+    inset: 4px 8px 3px 4px;
+    transform: rotate(-1.35deg);
+}
+
+.lovebook-page {
+    position: relative;
+    z-index: 2;
+    width: calc(100% - 18px);
+    height: calc(100% - 10px);
+    margin: 6px 9px 4px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 20px 19px 17px;
+    border: 1px solid rgb(var(--c-amber-200) / 0.54);
+    border-radius: 8px 12px 10px 7px;
+    background:
+        radial-gradient(ellipse at 104% -2%, rgb(var(--c-rose-100) / 0.76), transparent 39%),
+        radial-gradient(ellipse at -8% 88%, rgb(var(--c-amber-100) / 0.72), transparent 35%),
+        radial-gradient(ellipse at 56% 46%, rgb(var(--c-white) / 0.72), transparent 54%),
+        repeating-linear-gradient(3deg, rgb(var(--c-stone-500) / 0.027) 0 1px, transparent 1px 5px),
+        rgb(255 252 244);
+    box-shadow:
+        0 16px 34px rgb(var(--c-stone-900) / 0.14),
+        inset 0 0 36px rgb(var(--c-amber-200) / 0.13);
+    color: rgb(var(--c-stone-700));
+    font-family: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "STFangsong", "Songti SC", serif;
+    transform-origin: center top;
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    will-change: transform;
+}
+
+.lovebook-page::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+        radial-gradient(circle at 16% 18%, rgb(var(--c-rose-300) / 0.10) 0 1.1px, transparent 1.7px),
+        radial-gradient(circle at 78% 62%, rgb(var(--c-amber-400) / 0.08) 0 1px, transparent 1.5px);
+    background-size: 17px 21px, 23px 19px;
+    opacity: 0.75;
+}
+
+.lovebook-page::after {
+    content: "";
+    position: absolute;
+    inset: 8px 7px 8px auto;
+    z-index: 0;
+    width: 1px;
+    pointer-events: none;
+    background: linear-gradient(transparent, rgb(var(--c-stone-300) / 0.34) 16%, rgb(var(--c-stone-300) / 0.15) 84%, transparent);
+}
+
+/* 固定 26px 间距横向重复一个透明中心的椭圆环，环宽随纸页自动增减。
+   环贴在纸页上沿，不加载图片，也不会因为手机宽度不同而改变线圈样式。 */
+.lovebook-binding {
+    position: absolute;
+    top: 0;
+    right: 20px;
+    left: 20px;
+    z-index: 4;
+    height: 18px;
+    pointer-events: none;
+    background-image:
+        radial-gradient(
+            ellipse 7px 9px at 13px 8px,
+            transparent 0 3.7px,
+            rgb(var(--c-white) / 0.98) 4px 5px,
+            rgb(var(--c-stone-300) / 0.98) 5.2px 6.4px,
+            rgb(var(--c-stone-600) / 0.36) 6.7px 7.5px,
+            transparent 7.8px
+        ),
+        radial-gradient(
+            ellipse 2px 5px at 10px 7px,
+            rgb(var(--c-white) / 0.88),
+            transparent 1.4px
+        );
+    background-repeat: repeat-x;
+    background-size: 26px 18px;
+    filter: drop-shadow(0 1px 1px rgb(var(--c-stone-700) / 0.20));
+}
+
+.lovebook-card-top,
+.lovebook-copy {
+    position: relative;
+    z-index: 1;
+}
+
+.lovebook-card-top {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgb(var(--c-stone-300) / 0.30);
+}
+
+.lovebook-byline {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.lovebook-avatar {
+    position: relative;
+    width: 47px;
+    height: 47px;
+    flex: 0 0 47px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 2px solid rgb(var(--c-white) / 0.88);
+    border-radius: 50%;
+    /* 修复：有头像图的时候，底下那层渐变和字章会透出来，
+       看起来像「图片底下漏了一层」。改成图片直接铺满、底色兜住。 */
+    background-color: rgb(var(--c-rose-100));
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: cover;
+    box-shadow:
+        0 4px 10px rgb(var(--c-stone-900) / 0.11),
+        0 0 0 1px rgb(var(--c-stone-300) / 0.56);
+}
+
+/* 有头像图时把字章藏起来，只留图 */
+.lovebook-avatar.has-image .lovebook-avatar-mark {
+    opacity: 0;
+}
+
+.lovebook-avatar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(circle at 34% 28%, rgb(var(--c-white) / 0.42), transparent 42%);
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+}
+
+.lovebook-avatar.has-image::before {
+    opacity: 1;
+}
+
+.lovebook-avatar-mark {
+    color: rgb(var(--c-stone-500) / 0.78);
+    font-size: 19px;
+    line-height: 1;
+}
+
+.lovebook-identity {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.lovebook-name {
+    overflow: hidden;
+    color: rgb(var(--c-stone-800));
+    font-size: 19px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lovebook-date {
+    color: rgb(var(--c-stone-400));
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font-size: var(--fs-micro, 9px);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+}
+
+.lovebook-counter {
+    flex: 0 0 auto;
+    min-width: 38px;
+    max-width: 116px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    padding: 3px 1px 2px;
+    color: rgb(var(--c-rose-500) / 0.78);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0.06em;
+    text-align: right;
+}
+
+.lovebook-letter-page {
+    white-space: normal;
+}
+
+.lovebook-total-page {
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+/* 正文自己滚动：长信只在这块里上下走，绝不把纸张撑出手机屏。 */
+.lovebook-copy {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    /* 内容少时上下居中，内容多时照常从顶上滚。
+       用 flex + margin:auto，比 justify-content:center 安全——后者内容超高会把顶部裁掉。 */
+    display: flex;
+    flex-direction: column;
+    padding: 18px 5px 4px 2px;
+    scrollbar-color: rgb(var(--c-rose-300) / 0.44) transparent;
+    scrollbar-width: thin;
+}
+
+.lovebook-copy::-webkit-scrollbar {
+    width: 4px;
+}
+
+.lovebook-copy::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgb(var(--c-rose-300) / 0.42);
+}
+
+.lovebook-text {
+    margin: auto 0;   /* 上下自动 = 垂直居中；内容超高时自动退化成 0，不会裁掉 */
+    color: rgb(var(--c-stone-700));
+    font: inherit;
+    /* 调整字号：原来 19–23px，太大，写出来像标题不像信。
+       收到 16–18px，手写的感觉才出来——字一大就变印刷体。 */
+    font-size: clamp(16px, 4.15vw, 18px);
+    line-height: 1.95;
+    letter-spacing: 0.06em;
+    text-indent: 2em;          /* 段首缩进两个字符，中文信的习惯 */
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.lovebook-signature {
+    margin: 24px 0 5px auto;
+    width: max-content;
+    color: rgb(var(--c-stone-400) / 0.84);
+    font-size: 15px;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+}
+
+.lovebook-controls {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 9px 1px 0;
+}
+
+.lovebook-arrow {
+    min-width: 0;
+    height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 9px;
+    border: 1px solid rgb(var(--c-stone-300) / 0.48);
+    border-radius: 999px;
+    background: rgb(var(--c-white) / 0.52);
+    color: rgb(var(--c-stone-600));
+    font-family: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "STFangsong", "Songti SC", serif;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.lovebook-arrow:hover {
+    border-color: rgb(var(--c-rose-300) / 0.52);
+    background: rgb(var(--c-white) / 0.76);
+    color: rgb(var(--c-rose-700));
+}
+
+.lovebook-arrow:active {
+    transform: scale(0.96);
+}
+
+.lovebook-arrow-prev {
+    justify-self: start;
+}
+
+.lovebook-arrow-next {
+    justify-self: end;
+}
+
+.lovebook-hint {
+    color: rgb(var(--c-stone-400) / 0.84);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font-size: var(--fs-micro, 9px);
+    line-height: 1.35;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* 当前纸页从顶端线圈处掀走，下一页从下面垫上来，保持纸页的层间关系。 */
+.lovebook-turn-page {
+    position: absolute;
+    top: 6px;
+    left: 9px;
+    z-index: 5;
+    width: calc(100% - 18px);
+    height: calc(100% - 10px);
+    margin: 0;
+    pointer-events: none;
+}
+
+.lovebook-overlay[data-flip="next"] .lovebook-turn-page {
+    transform-origin: center top;
+    animation: lovebook-turn-next 600ms cubic-bezier(0.30, 0.72, 0.28, 1) forwards;
+}
+
+.lovebook-overlay[data-flip="prev"] .lovebook-turn-page {
+    transform-origin: center top;
+    animation: lovebook-turn-prev 600ms cubic-bezier(0.30, 0.72, 0.28, 1) forwards;
+}
+
+.lovebook-overlay[data-flip="next"] .lovebook-page:not(.lovebook-turn-page) {
+    animation: lovebook-arrive-next 600ms cubic-bezier(0.20, 0.78, 0.25, 1) both;
+}
+
+.lovebook-overlay[data-flip="prev"] .lovebook-page:not(.lovebook-turn-page) {
+    animation: lovebook-arrive-prev 600ms cubic-bezier(0.20, 0.78, 0.25, 1) both;
+}
+
+@keyframes lovebook-turn-next {
+    0% {
+        opacity: 1;
+        transform: perspective(1500px) rotateX(0deg) translateZ(0);
+        box-shadow: 0 16px 34px rgb(var(--c-stone-900) / 0.14);
+    }
+    18% {
+        opacity: 1;
+        transform: perspective(1500px) rotateX(-8deg) translateY(-2px) translateZ(8px);
+        box-shadow: 0 21px 38px rgb(var(--c-stone-900) / 0.18);
+    }
+    100% {
+        opacity: 0;
+        transform: perspective(1500px) rotateX(102deg) translateY(-8px) translateZ(22px);   /* 往上翻过去 */
+        box-shadow: 0 7px 15px rgb(var(--c-stone-900) / 0.08);
+    }
+}
+
+@keyframes lovebook-turn-prev {
+    0% {
+        opacity: 1;
+        transform: perspective(1500px) rotateX(0deg) translateZ(0);
+        box-shadow: 0 16px 34px rgb(var(--c-stone-900) / 0.14);
+    }
+    18% {
+        opacity: 1;
+        transform: perspective(1500px) rotateX(8deg) translateY(2px) translateZ(8px);
+        box-shadow: 0 21px 38px rgb(var(--c-stone-900) / 0.18);
+    }
+    100% {
+        opacity: 0;
+        transform: perspective(1500px) rotateX(-102deg) translateY(8px) translateZ(22px);   /* 往回翻 */
+        box-shadow: 0 7px 15px rgb(var(--c-stone-900) / 0.08);
+    }
+}
+
+@keyframes lovebook-arrive-next {
+    0% {
+        opacity: 0.54;
+        transform: perspective(1500px) rotateX(-7deg) translateY(7px);
+    }
+    100% {
+        opacity: 1;
+        transform: perspective(1500px) rotateX(0deg) translateY(0);
+    }
+}
+
+@keyframes lovebook-arrive-prev {
+    0% {
+        opacity: 0.54;
+        transform: perspective(1500px) rotateX(7deg) translateY(-7px);
+    }
+    100% {
+        opacity: 1;
+        transform: perspective(1500px) rotateX(0deg) translateY(0);
+    }
+}
+
+@media (max-width: 360px) {
+    .lovebook-book {
+        min-height: 410px;
+        padding: 14px 12px 11px;
+    }
+
+    .lovebook-page {
+        padding: 17px 15px 14px;
+    }
+
+    .lovebook-toolbar h2 {
+        font-size: 23px;
+    }
+
+    .lovebook-text {
+        font-size: 18px;
+        line-height: 1.68;
+    }
+
+    .lovebook-arrow {
+        padding: 0 7px;
+    }
+
+    .lovebook-hint {
+        font-size: 8px;
+    }
+}
+
+@media (max-height: 560px) {
+    .lovebook-book {
+        min-height: 0;
+        height: calc(100dvh - 20px);
+        padding-top: 10px;
+        padding-bottom: 9px;
+    }
+
+    .lovebook-toolbar {
+        padding-bottom: 5px;
+    }
+
+    .lovebook-eyebrow {
+        display: none;
+    }
+
+    .lovebook-toolbar h2 {
+        font-size: 20px;
+    }
+
+    .lovebook-page {
+        padding-top: 14px;
+        padding-bottom: 11px;
+    }
+
+    .lovebook-card-top {
+        padding-bottom: 9px;
+    }
+
+    .lovebook-avatar {
+        width: 39px;
+        height: 39px;
+        flex-basis: 39px;
+    }
+
+    .lovebook-copy {
+        padding-top: 10px;
+    }
+
+    .lovebook-controls {
+        padding-top: 5px;
+    }
+
+    .lovebook-arrow {
+        height: 32px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lovebook-launcher,
+    .lovebook-launcher-arrow,
+    .lovebook-close,
+    .lovebook-arrow {
+        transition: none;
+    }
+
+    .lovebook-overlay .lovebook-turn-page,
+    .lovebook-overlay .lovebook-page:not(.lovebook-turn-page) {
+        animation-duration: 1ms;
+    }
+}

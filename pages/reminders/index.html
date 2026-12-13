@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f8f7f4">
+<title>提醒单</title>
+<link rel="stylesheet" href="reminders.css">
+</head>
+<body>
+<div class="rm-page">
+  <header class="rm-head">
+    <a class="rm-back" href="/" aria-label="回主页">←</a>
+    <div class="rm-head-body">
+      <p class="rm-kicker">提醒单 · 北京时间</p>
+      <div class="rm-title-row">
+        <h1>提醒单</h1>
+        <span id="rm-summary" class="rm-summary" aria-live="polite">读取中…</span>
+      </div>
+      <p class="rm-intro">写下来，到点叫一声。她写的和我写的用颜色分开，一眼就能看清。</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="rm-card rm-compose" aria-labelledby="rm-form-title">
+      <div class="rm-section-head">
+        <h2 id="rm-form-title">记一条</h2>
+        <div class="rm-legend-inline" aria-hidden="true">
+          <span class="rm-dot rm-dot-her"></span><span>她写的</span>
+          <span class="rm-dot rm-dot-me"></span><span>我写的</span>
+        </div>
+      </div>
+
+      <form id="rm-form" class="rm-form" novalidate>
+        <div class="rm-field">
+          <label class="rm-label" for="rm-what">要做什么</label>
+          <input
+            id="rm-what"
+            name="what"
+            type="text"
+            maxlength="300"
+            required
+            autocomplete="off"
+            placeholder="比如：每天八点吃药、周五下午开会、这周把体检约了…"
+          >
+        </div>
+
+        <div class="rm-row-2">
+          <div class="rm-field">
+            <span class="rm-label" id="rm-who-label">谁写的</span>
+            <div class="rm-who-group" role="radiogroup" aria-labelledby="rm-who-label">
+              <label class="rm-who-opt rm-who-her">
+                <input type="radio" name="who" value="她" checked>
+                <span>她写的</span>
+              </label>
+              <label class="rm-who-opt rm-who-me">
+                <input type="radio" name="who" value="我">
+                <span>我写的</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="rm-field">
+            <label class="rm-label" for="rm-type">类型</label>
+            <select id="rm-type" name="type">
+              <option value="once">单次提醒（到点叫一次）</option>
+              <option value="repeat">循环提醒（按规律反复叫）</option>
+              <option value="plan">普通计划（只记进度，到期轻提）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="rm-field">
+          <div class="rm-label-row">
+            <label class="rm-label" for="rm-when">什么时候</label>
+            <label class="rm-sr-only" for="rm-when-preset">选择时间写法示例</label>
+            <select id="rm-when-preset" class="rm-preset-select">
+              <option value="">套用一种写法…</option>
+              <option value="daily">每天固定时间（daily 08:00）</option>
+              <option value="weekly">每周几（weekly mon,wed,fri 08:00）</option>
+              <option value="every">每隔几分钟（every 90m from 09:00 to 22:00）</option>
+              <option value="once">具体日期时刻（YYYY-MM-DD HH:MM）</option>
+              <option value="due">计划到期日（due YYYY-MM-DD）</option>
+            </select>
+          </div>
+          <input
+            id="rm-when"
+            name="when"
+            type="text"
+            autocomplete="off"
+            placeholder="例如 daily 08:00 或 2026-12-20 15:00"
+          >
+          <p id="rm-when-hint" class="rm-field-hint" aria-live="polite">
+            支持：YYYY-MM-DD HH:MM · daily HH:MM · weekly mon,wed,fri HH:MM · every 90m from 09:00 to 22:00 · due YYYY-MM-DD
+          </p>
+        </div>
+
+        <div class="rm-field">
+          <label class="rm-label" for="rm-prompt">到点怎么说 <span class="rm-opt-tag">可选</span></label>
+          <input
+            id="rm-prompt"
+            name="prompt"
+            type="text"
+            maxlength="500"
+            autocomplete="off"
+            placeholder="留空就按默认说法提醒，比如：顺口问一句吃了没就行"
+          >
+        </div>
+
+        <div class="rm-form-foot">
+          <p id="rm-form-status" class="rm-status" role="status" aria-live="polite"></p>
+          <button id="rm-submit" class="rm-btn-primary" type="submit">记下来</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="rm-list-section" aria-labelledby="rm-list-title">
+      <div class="rm-list-head">
+        <div>
+          <h2 id="rm-list-title">全部提醒</h2>
+          <p class="rm-list-sub">按时间先后排 · 进行中在前</p>
+        </div>
+        <button id="rm-refresh" class="rm-btn-ghost" type="button">刷新</button>
+      </div>
+
+      <div class="rm-toolbar" aria-label="筛选条件">
+        <div class="rm-tabs" id="rm-status-tabs" role="tablist" aria-label="按状态筛选">
+          <button type="button" class="rm-tab is-active" data-status="all" role="tab" aria-selected="true">全部</button>
+          <button type="button" class="rm-tab" data-status="active" role="tab" aria-selected="false">进行中</button>
+          <button type="button" class="rm-tab" data-status="done" role="tab" aria-selected="false">已完成</button>
+          <button type="button" class="rm-tab" data-status="skipped" role="tab" aria-selected="false">已跳过</button>
+        </div>
+
+        <div class="rm-owner-chips" id="rm-who-chips" aria-label="按写的人筛选">
+          <button type="button" class="rm-chip is-active" data-who="all">全部人</button>
+          <button type="button" class="rm-chip rm-chip-her" data-who="她">
+            <span class="rm-dot rm-dot-her"></span>她写的
+          </button>
+          <button type="button" class="rm-chip rm-chip-me" data-who="我">
+            <span class="rm-dot rm-dot-me"></span>我写的
+          </button>
+        </div>
+      </div>
+
+      <div id="rm-list" class="rm-list" aria-live="polite">
+        <p class="rm-empty">正在读提醒单…</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rm-foot">
+    <a href="/">回主页</a>
+  </footer>
+</div>
+<script src="reminders.js"></script>
+</body>
+</html>
